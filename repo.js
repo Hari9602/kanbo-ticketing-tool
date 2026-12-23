@@ -13,6 +13,7 @@ const PRIORITIES = ['low', 'medium', 'high', 'urgent'];
 const ROLES = ['user', 'admin', 'superadmin'];
 const TRACK_STATUSES = ['to_do', 'in_progress', 'done'];
 const SEVERITIES = ['critical', 'high', 'medium', 'low', 'info'];
+const CATEGORIES = ['general', 'vapt', 'compliance'];
 
 const LOCK_THRESHOLD = 5;
 const LOCK_MINUTES = 15;
@@ -148,10 +149,10 @@ function deleteProject(id) {
 // --- Issues ---
 const _insIssue = db.prepare(`
   INSERT INTO issues
-    (id, project_id, key, number, title, description, type, priority, status,
+    (id, project_id, key, number, title, description, type, priority, status, category,
      assignee_id, reporter_id, order_index, created_at, updated_at)
   VALUES
-    (@id, @project_id, @key, @number, @title, @description, @type, @priority, @status,
+    (@id, @project_id, @key, @number, @title, @description, @type, @priority, @status, @category,
      @assignee_id, @reporter_id, @order_index, @created_at, @updated_at)
 `);
 const _issuesOf = db.prepare(`
@@ -182,6 +183,7 @@ function createIssue(projectId, data, reporterId) {
       type: TYPES.includes(data.type) ? data.type : 'task',
       priority: PRIORITIES.includes(data.priority) ? data.priority : 'medium',
       status: STATUSES.includes(data.status) ? data.status : 'todo',
+      category: CATEGORIES.includes(data.category) ? data.category : 'general',
       assignee_id: data.assigneeId || null,
       reporter_id: reporterId,
       order_index: Date.now(), created_at: ts, updated_at: ts,
@@ -209,13 +211,14 @@ function updateIssue(id, data) {
     type: TYPES.includes(data.type) ? data.type : issue.type,
     priority: PRIORITIES.includes(data.priority) ? data.priority : issue.priority,
     status: STATUSES.includes(data.status) ? data.status : issue.status,
+    category: CATEGORIES.includes(data.category) ? data.category : issue.category,
     assignee_id: data.assigneeId !== undefined ? (data.assigneeId || null) : issue.assignee_id,
     order_index: data.order !== undefined && Number.isFinite(data.order) ? data.order : issue.order_index,
     updated_at: now(), id,
   };
   db.prepare(`
     UPDATE issues SET title=@title, description=@description, type=@type, priority=@priority,
-      status=@status, assignee_id=@assignee_id, order_index=@order_index, updated_at=@updated_at
+      status=@status, category=@category, assignee_id=@assignee_id, order_index=@order_index, updated_at=@updated_at
     WHERE id=@id
   `).run(next);
   return getIssue(id);
@@ -238,6 +241,21 @@ function addComment(issueId, authorId, body) {
   db.prepare(`INSERT INTO comments (id, issue_id, author_id, body, created_at) VALUES (?, ?, ?, ?, ?)`)
     .run(id, issueId, authorId, String(body).trim(), now());
   return _commentsOf.all(issueId).find((c) => c.id === id);
+}
+
+// --- Cross-project issue overview (drives VAPT/Compliance dashboards) ---
+function listIssuesForUser(userId) {
+  return db.prepare(`
+    SELECT i.id, i.project_id, i.key, i.title, i.type, i.priority, i.status, i.category,
+           i.assignee_id, i.created_at, i.updated_at,
+           p.name AS project_name, p.key AS project_key,
+           a.name AS assignee_name
+    FROM issues i
+    JOIN project_members m ON m.project_id = i.project_id AND m.user_id = ?
+    JOIN projects p ON p.id = i.project_id
+    LEFT JOIN users a ON a.id = i.assignee_id
+    ORDER BY i.updated_at DESC
+  `).all(userId);
 }
 
 // --- VAPT findings (project-scoped; authz via membership in the route layer) ---
@@ -317,13 +335,13 @@ function listAudit({ limit = 200, offset = 0 } = {}) {
 }
 
 module.exports = {
-  STATUSES, TYPES, PRIORITIES, ROLES, TRACK_STATUSES, SEVERITIES, LOCK_MINUTES,
+  STATUSES, TYPES, PRIORITIES, ROLES, TRACK_STATUSES, SEVERITIES, CATEGORIES, LOCK_MINUTES,
   createUser, getUserByEmail, getUserById, publicUser, isLocked,
   recordLoginSuccess, recordLoginFailure,
   listUsers, setUserRole, setUserStatus, setUserPassword, countActiveSuperadmins,
   createProject, listProjectsForUser, getProject, isMember, listMembers, addMember,
   listAllProjects, deleteProject,
-  createIssue, listIssues, getIssue, updateIssue, deleteIssue,
+  createIssue, listIssues, getIssue, updateIssue, deleteIssue, listIssuesForUser,
   listComments, addComment,
   listVaptForUser, getVapt, createVapt, updateVapt, deleteVapt,
   listComplianceForUser, getCompliance, createCompliance, updateCompliance, deleteCompliance,

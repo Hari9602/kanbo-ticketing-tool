@@ -53,6 +53,7 @@ CREATE TABLE IF NOT EXISTS issues (
   type        TEXT NOT NULL DEFAULT 'task',
   priority    TEXT NOT NULL DEFAULT 'medium',
   status      TEXT NOT NULL DEFAULT 'todo',
+  category    TEXT NOT NULL DEFAULT 'general',   -- 'vapt' | 'compliance' | 'general'
   assignee_id TEXT REFERENCES users(id),
   reporter_id TEXT REFERENCES users(id),
   order_index INTEGER NOT NULL DEFAULT 0,
@@ -128,5 +129,6 @@ addColumnIfMissing('users', 'status', `status TEXT NOT NULL DEFAULT 'active'`);
 addColumnIfMissing('users', 'failed_attempts', `failed_attempts INTEGER NOT NULL DEFAULT 0`);
 addColumnIfMissing('users', 'locked_until', `locked_until TEXT`);
 addColumnIfMissing('users', 'last_login_at', `last_login_at TEXT`);
+addColumnIfMissing('issues', 'category', `category TEXT NOT NULL DEFAULT 'general'`);
 
 module.exports = db;

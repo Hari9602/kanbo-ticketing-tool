@@ -192,6 +192,9 @@ function renderPanel(issue, comments) {
   );
   assigneeSel.addEventListener('change', () => patchIssue(issue.id, { assigneeId: assigneeSel.value || null }));
 
+  const categorySel = selectFrom([['vapt', 'VAPT'], ['compliance', 'Compliance'], ['general', 'General']], issue.category || 'general');
+  categorySel.addEventListener('change', () => patchIssue(issue.id, { category: categorySel.value }));
+
   const descEl = el('textarea', { class: 'textarea p-desc', value: issue.description, placeholder: 'Add a description…' });
   descEl.addEventListener('blur', () => {
     if (descEl.value !== issue.description) patchIssue(issue.id, { description: descEl.value });
@@ -200,6 +203,7 @@ function renderPanel(issue, comments) {
   const body = el('div', { class: 'panel-body' }, [
     titleEl,
     el('div', { class: 'p-grid' }, [
+      el('span', { class: 'p-lbl', text: 'Category' }), categorySel,
       el('span', { class: 'p-lbl', text: 'Status' }), statusSel,
       el('span', { class: 'p-lbl', text: 'Assignee' }), assigneeSel,
       el('span', { class: 'p-lbl', text: 'Type' }), typeSel,
@@ -293,9 +297,16 @@ export function newIssueModal(presetStatus = 'todo') {
   const status = selectFrom(COLUMNS.map((s) => [s, STATUS_META[s].label]), presetStatus);
   const assignee = selectFrom([['', 'Unassigned'], ...state.members.map((m) => [m.id, m.name])], '');
   const desc = el('textarea', { class: 'textarea', rows: '3', placeholder: 'Description (optional)' });
+  const category = el('select', { class: 'select' }, [
+    el('option', { value: '', text: 'Select category…', selected: 'selected', disabled: 'disabled' }),
+    el('option', { value: 'vapt', text: 'VAPT' }),
+    el('option', { value: 'compliance', text: 'Compliance' }),
+    el('option', { value: 'general', text: 'General' }),
+  ]);
 
   const body = el('div', {}, [
     el('div', { class: 'field' }, [el('label', { text: 'Title' }), title]),
+    el('div', { class: 'field' }, [el('label', { text: 'Category *' }), category]),
     el('div', { class: 'row' }, [
       el('div', { class: 'field' }, [el('label', { text: 'Type' }), type]),
       el('div', { class: 'field' }, [el('label', { text: 'Priority' }), priority]),
@@ -315,11 +326,12 @@ export function newIssueModal(presetStatus = 'todo') {
       {
         label: 'Create issue', variant: 'btn-primary', onClick: async () => {
           if (!title.value.trim()) { title.focus(); return; }
+          if (!category.value) { toast('Please choose a category (VAPT, Compliance, or General).', 'error'); category.focus(); return; }
           try {
             await api(`/projects/${project.id}/issues`, {
               method: 'POST',
               body: {
-                title: title.value, type: type.value, priority: priority.value,
+                title: title.value, type: type.value, priority: priority.value, category: category.value,
                 status: status.value, assigneeId: assignee.value || null, description: desc.value,
               },
             });

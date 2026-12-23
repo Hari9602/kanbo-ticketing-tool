@@ -47,7 +47,10 @@ module.exports = function userApi({ repo, auth, security }) {
 
   r.post('/auth/logout', (req, res) => { auth.clearAuthCookie(res, 'user'); res.status(204).end(); });
   r.get('/auth/me', requireUser, (req, res) => res.json({ user: req.user }));
-  r.get('/meta', requireUser, (req, res) => res.json({ statuses: repo.STATUSES, types: repo.TYPES, priorities: repo.PRIORITIES }));
+  r.get('/meta', requireUser, (req, res) => res.json({ statuses: repo.STATUSES, types: repo.TYPES, priorities: repo.PRIORITIES, categories: repo.CATEGORIES }));
+
+  // All issues across the caller's projects — drives the VAPT/Compliance dashboards.
+  r.get('/my-issues', requireUser, (req, res) => res.json(repo.listIssuesForUser(req.user.id)));
 
   // --- Authorization helpers (deny by default) ---
   const projectOr404 = (req, res) => {
@@ -91,12 +94,14 @@ module.exports = function userApi({ repo, auth, security }) {
     const p = projectOr404(req, res); if (!p) return;
     const title = s(req.body && req.body.title, CAP.title).trim();
     if (!title) return res.status(400).json({ error: 'Issue title is required.' });
+    const category = s(req.body && req.body.category, 20);
+    if (!repo.CATEGORIES.includes(category)) return res.status(400).json({ error: 'Category (VAPT, Compliance, or General) is required.' });
     const assigneeId = (req.body && req.body.assigneeId) || null;
     if (assigneeId && !repo.isMember(p.id, assigneeId)) return res.status(400).json({ error: 'Assignee must be a project member.' });
     const issue = repo.createIssue(p.id, {
       title, description: s(req.body && req.body.description, CAP.desc),
       type: req.body && req.body.type, priority: req.body && req.body.priority,
-      status: req.body && req.body.status, assigneeId,
+      status: req.body && req.body.status, category, assigneeId,
     }, req.user.id);
     audit(req, { actorId: req.user.id, actorEmail: req.user.email, action: 'issue.create', targetType: 'issue', targetId: issue.id });
     res.status(201).json(issue);
@@ -112,7 +117,7 @@ module.exports = function userApi({ repo, auth, security }) {
     const patch = {
       title: b.title !== undefined ? s(b.title, CAP.title) : undefined,
       description: b.description !== undefined ? s(b.description, CAP.desc) : undefined,
-      type: b.type, priority: b.priority, status: b.status,
+      type: b.type, priority: b.priority, status: b.status, category: b.category,
       assigneeId: b.assigneeId, order: b.order,
     };
     const updated = repo.updateIssue(i.id, patch);

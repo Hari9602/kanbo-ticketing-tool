@@ -47,12 +47,12 @@ same port.
 - Comments; text search and filters; keyboard shortcuts
 - Admin console: create users, manage roles & status, reset passwords (superadmin
   only), oversee all projects, view the security audit log
-- **VAPT tracker + dashboard** — track vulnerability findings by severity and
-  status (To Do / In Progress / Done), with a pie chart, remediation coverage,
-  and severity breakdown, consolidated across your projects
-- **Compliance tracker + dashboard** — track controls by framework and status,
-  with the same consolidated dashboarding
-- **Export to CSV or Excel** from either tracker
+- **Every board issue carries a mandatory category** — VAPT, Compliance, or General.
+- **VAPT & Compliance dashboards** roll up the matching issues across *all* your
+  projects: a status pie (Pending / In Progress / Done), completion coverage, and
+  a **per-project breakdown** (which project has how many pending / WIP / done).
+- **VAPT & Compliance trackers** list those issues across projects with inline
+  status changes and **CSV / Excel export**.
 - Account lockout, rate limiting, and a full audit trail
 
 ## Security controls

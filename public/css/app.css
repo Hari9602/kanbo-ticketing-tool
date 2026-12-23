@@ -326,6 +326,17 @@ body:not(.booting) .boot { opacity: 0; pointer-events: none; }
 .mini-sel:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ring); }
 .mono { font-family: var(--font-mono); }
 
+.proj-breakdown { display: flex; flex-direction: column; gap: var(--s-4); }
+.proj-row { display: flex; flex-direction: column; gap: 6px; }
+.proj-top { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-13); }
+.proj-key { font-family: var(--font-mono); font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: var(--r-xs); background: var(--gray-100); color: var(--ink-2); }
+.proj-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.proj-total { margin-left: auto; color: var(--ink-3); font-size: var(--fs-12); font-variant-numeric: tabular-nums; }
+.proj-bar { display: flex; height: 10px; border-radius: var(--r-full); overflow: hidden; background: var(--surface-sunken); }
+.proj-bar span { display: block; }
+.proj-legend { display: flex; gap: var(--s-4); font-size: var(--fs-12); color: var(--ink-2); }
+.proj-legend b { color: var(--ink); font-variant-numeric: tabular-nums; }
+
 @media (max-width: 960px) { .dash-grid { grid-template-columns: 1fr; } .tiles { grid-template-columns: repeat(2, 1fr); } }
 
 @media (max-width: 720px) {
