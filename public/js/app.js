@@ -4,8 +4,17 @@ import { state } from '/js/state.js';
 import { el, avatar, toast, openModal, closeTopModal } from '/js/ui.js';
 import { renderAuth } from '/js/auth.js';
 import * as board from '/js/board.js';
+import * as sec from '/js/security-views.js';
 
 const $ = (id) => document.getElementById(id);
+
+const WORKSPACE_VIEWS = [
+  { id: 'vapt-dash', label: 'VAPT Dashboard', icon: '◈' },
+  { id: 'vapt-track', label: 'VAPT Tracker', icon: '▤' },
+  { id: 'comp-dash', label: 'Compliance Dashboard', icon: '◈' },
+  { id: 'comp-track', label: 'Compliance Tracker', icon: '▤' },
+];
+let wsView = null;
 
 async function boot() {
   try {
@@ -36,6 +45,7 @@ async function showApp() {
   $('app').classList.remove('hidden');
   renderUserBox();
   wireOnce();
+  renderWorkspaceNav();
   await loadProjects();
 }
 
@@ -70,7 +80,7 @@ function renderProjectList() {
   }
   list.replaceChildren(...state.projects.map((p) =>
     el('div', {
-      class: `project-item${p.id === state.currentProjectId ? ' active' : ''}`,
+      class: `project-item${!wsView && p.id === state.currentProjectId ? ' active' : ''}`,
       onClick: () => selectProject(p.id),
     }, [
       el('span', { class: 'pkey', text: p.key }),
@@ -81,10 +91,33 @@ function renderProjectList() {
 }
 
 function selectProject(id) {
+  wsView = null;
   state.currentProjectId = id;
+  renderWorkspaceNav();
   renderProjectList();
   const project = state.projects.find((p) => p.id === id);
   if (project) board.openProject(project);
+}
+
+function renderWorkspaceNav() {
+  const nav = $('workspace-nav');
+  if (!nav) return;
+  nav.replaceChildren(...WORKSPACE_VIEWS.map((v) =>
+    el('div', {
+      class: `project-item${wsView === v.id ? ' active' : ''}`,
+      onClick: () => openWorkspace(v.id),
+    }, [
+      el('span', { class: 'pkey', text: v.icon }),
+      el('span', { style: 'flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap', text: v.label }),
+    ])
+  ));
+}
+
+function openWorkspace(id) {
+  wsView = id;
+  renderWorkspaceNav();
+  renderProjectList();
+  sec.render(id);
 }
 
 function renderNoProjects() {

@@ -47,12 +47,7 @@ function buildScreen(mode, onAuthed) {
   });
 
   const switcher = el('div', { class: 'auth-switch' }, [
-    mode === 'login' ? "New to Kanbo? " : 'Already have an account? ',
-    el('button', {
-      type: 'button',
-      text: mode === 'login' ? 'Create an account' : 'Sign in',
-      onClick: () => document.getElementById('auth').replaceChildren(buildScreen(mode === 'login' ? 'register' : 'login', onAuthed)),
-    }),
+    'Accounts are created by your administrator.',
   ]);
 
   const demo = mode === 'login'

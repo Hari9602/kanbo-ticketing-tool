@@ -1,16 +1,20 @@
-// Admin plane API: superadmin-only. Runs on the ADMIN port only (separate from
-// the user app). A normal user's session cookie is a different name + secret +
-// audience, so it is invalid here; every route also re-checks role === superadmin.
+// Admin plane API. Open to 'admin' and 'superadmin' (never 'user'). Runs on the
+// ADMIN port only; a user-plane cookie is a different name/secret/audience so it
+// is invalid here. Admins have the same access as superadmins EXCEPT:
+//   - only a superadmin can reset passwords
+//   - only a superadmin can grant/modify/disable the superadmin role
 const express = require('express');
 const crypto = require('crypto');
 
-const CAP = { email: 200 };
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const CAP = { email: 200, name: 100 };
 const s = (v, max) => String(v == null ? '' : v).slice(0, max);
+const ADMIN_ROLES = ['admin', 'superadmin'];
 
 module.exports = function adminApi({ repo, auth, security }) {
   const r = express.Router();
   const ip = security.clientIp;
-  const requireAdmin = auth.requireAuth('admin', repo, { superadmin: true });
+  const requireAdmin = auth.requireAuth('admin', repo, { roles: ADMIN_ROLES });
   const DUMMY_HASH = auth.hashPassword('kanbo-timing-' + crypto.randomUUID());
   const authLimiter = security.createRateLimiter({
     windowMs: 15 * 60 * 1000, max: 15, keyFn: (req) => 'a:' + ip(req),
@@ -18,7 +22,7 @@ module.exports = function adminApi({ repo, auth, security }) {
   });
   const audit = (req, e) => repo.writeAudit({ ip: ip(req), plane: 'admin', ...e });
 
-  // --- Admin auth (no self-signup; superadmins are provisioned or promoted) ---
+  // --- Admin auth (admin or superadmin; no self-signup) ---
   r.post('/auth/login', authLimiter, (req, res) => {
     const email = s(req.body && req.body.email, CAP.email).trim().toLowerCase();
     const password = (req.body && req.body.password) || '';
@@ -31,7 +35,7 @@ module.exports = function adminApi({ repo, auth, security }) {
       audit(req, { actorId: user.id, actorEmail: user.email, action: r2.locked ? 'admin.login.lockout' : 'admin.login.failed' });
       return res.status(401).json({ error: 'Incorrect email or password.' });
     }
-    if (user.role !== 'superadmin') {
+    if (!ADMIN_ROLES.includes(user.role)) {
       audit(req, { actorId: user.id, actorEmail: user.email, action: 'admin.login.denied' });
       return res.status(403).json({ error: 'This console is restricted to administrators.' });
     }
@@ -47,12 +51,35 @@ module.exports = function adminApi({ repo, auth, security }) {
   // --- Users ---
   r.get('/users', requireAdmin, (req, res) => res.json(repo.listUsers()));
 
+  // Create a user (admins can create user/admin; only superadmins can create superadmin).
+  r.post('/users', requireAdmin, (req, res) => {
+    const email = s(req.body && req.body.email, CAP.email).trim().toLowerCase();
+    const name = s(req.body && req.body.name, CAP.name).trim();
+    const password = (req.body && req.body.password) || '';
+    const role = s(req.body && req.body.role, 20) || 'user';
+    if (!EMAIL_RE.test(email)) return res.status(400).json({ error: 'A valid email is required.' });
+    if (!name) return res.status(400).json({ error: 'Name is required.' });
+    if (!repo.ROLES.includes(role)) return res.status(400).json({ error: 'Invalid role.' });
+    const pwErr = auth.validatePassword(password);
+    if (pwErr) return res.status(400).json({ error: pwErr });
+    if (role === 'superadmin' && req.user.role !== 'superadmin') return res.status(403).json({ error: 'Only a superadmin can create a superadmin.' });
+    if (repo.getUserByEmail(email)) return res.status(409).json({ error: 'An account with that email already exists.' });
+
+    const user = repo.createUser({ email, name, passwordHash: auth.hashPassword(password), role });
+    audit(req, { actorId: req.user.id, actorEmail: req.user.email, action: 'admin.user.create', targetType: 'user', targetId: user.id, detail: role });
+    res.status(201).json(repo.publicUser(user));
+  });
+
   r.patch('/users/:id/role', requireAdmin, (req, res) => {
     const target = repo.getUserById(req.params.id);
     if (!target) return res.status(404).json({ error: 'User not found.' });
     const role = s(req.body && req.body.role, 20);
     if (!repo.ROLES.includes(role)) return res.status(400).json({ error: 'Invalid role.' });
     if (target.id === req.user.id) return res.status(400).json({ error: 'You cannot change your own role.' });
+    // Only a superadmin may grant the superadmin role or modify a superadmin.
+    if ((role === 'superadmin' || target.role === 'superadmin') && req.user.role !== 'superadmin') {
+      return res.status(403).json({ error: 'Only a superadmin can manage superadmin roles.' });
+    }
     if (target.role === 'superadmin' && role !== 'superadmin' && repo.countActiveSuperadmins() <= 1) {
       return res.status(400).json({ error: 'Cannot demote the last active superadmin.' });
     }
@@ -67,6 +94,9 @@ module.exports = function adminApi({ repo, auth, security }) {
     const status = s(req.body && req.body.status, 20);
     if (!['active', 'disabled'].includes(status)) return res.status(400).json({ error: 'Invalid status.' });
     if (target.id === req.user.id) return res.status(400).json({ error: 'You cannot change your own status.' });
+    if (target.role === 'superadmin' && req.user.role !== 'superadmin') {
+      return res.status(403).json({ error: 'Only a superadmin can change a superadmin.' });
+    }
     if (target.role === 'superadmin' && status === 'disabled' && repo.countActiveSuperadmins() <= 1) {
       return res.status(400).json({ error: 'Cannot disable the last active superadmin.' });
     }
@@ -75,9 +105,21 @@ module.exports = function adminApi({ repo, auth, security }) {
     res.json({ id: updated.id, email: updated.email, name: updated.name, role: updated.role, status: updated.status });
   });
 
+  // Password reset — SUPERADMIN ONLY (admins are explicitly excluded).
+  r.patch('/users/:id/password', requireAdmin, (req, res) => {
+    if (req.user.role !== 'superadmin') return res.status(403).json({ error: 'Only a superadmin can reset passwords.' });
+    const target = repo.getUserById(req.params.id);
+    if (!target) return res.status(404).json({ error: 'User not found.' });
+    const password = (req.body && req.body.password) || '';
+    const pwErr = auth.validatePassword(password);
+    if (pwErr) return res.status(400).json({ error: pwErr });
+    repo.setUserPassword(target.id, auth.hashPassword(password));
+    audit(req, { actorId: req.user.id, actorEmail: req.user.email, action: 'admin.user.password_reset', targetType: 'user', targetId: target.id });
+    res.json({ ok: true });
+  });
+
   // --- Projects (oversight) ---
   r.get('/projects', requireAdmin, (req, res) => res.json(repo.listAllProjects()));
-
   r.delete('/projects/:id', requireAdmin, (req, res) => {
     const p = repo.getProject(req.params.id);
     if (!p) return res.status(404).json({ error: 'Project not found.' });

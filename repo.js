@@ -10,7 +10,9 @@ const now = () => new Date().toISOString();
 const STATUSES = ['todo', 'in_progress', 'in_review', 'done'];
 const TYPES = ['task', 'bug', 'story', 'epic'];
 const PRIORITIES = ['low', 'medium', 'high', 'urgent'];
-const ROLES = ['user', 'superadmin'];
+const ROLES = ['user', 'admin', 'superadmin'];
+const TRACK_STATUSES = ['to_do', 'in_progress', 'done'];
+const SEVERITIES = ['critical', 'high', 'medium', 'low', 'info'];
 
 const LOCK_THRESHOLD = 5;
 const LOCK_MINUTES = 15;
@@ -76,6 +78,10 @@ function setUserRole(id, role) {
 function setUserStatus(id, status) {
   if (!['active', 'disabled'].includes(status)) return null;
   db.prepare(`UPDATE users SET status = ? WHERE id = ?`).run(status, id);
+  return getUserById(id);
+}
+function setUserPassword(id, passwordHash) {
+  db.prepare(`UPDATE users SET password_hash = ?, failed_attempts = 0, locked_until = NULL WHERE id = ?`).run(passwordHash, id);
   return getUserById(id);
 }
 function countActiveSuperadmins() {
@@ -234,6 +240,69 @@ function addComment(issueId, authorId, body) {
   return _commentsOf.all(issueId).find((c) => c.id === id);
 }
 
+// --- VAPT findings (project-scoped; authz via membership in the route layer) ---
+const _insVapt = db.prepare(`INSERT INTO vapt_findings (id, project_id, title, description, severity, status, reporter_id, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?)`);
+function listVaptForUser(userId) {
+  return db.prepare(`
+    SELECT v.*, p.name AS project_name, p.key AS project_key
+    FROM vapt_findings v JOIN project_members m ON m.project_id = v.project_id AND m.user_id = ?
+    JOIN projects p ON p.id = v.project_id
+    ORDER BY v.created_at DESC
+  `).all(userId);
+}
+function getVapt(id) { return db.prepare(`SELECT * FROM vapt_findings WHERE id = ?`).get(id); }
+function createVapt(projectId, data, reporterId) {
+  const id = uid(); const ts = now();
+  _insVapt.run(id, projectId, String(data.title || 'Untitled').trim(), String(data.description || ''),
+    SEVERITIES.includes(data.severity) ? data.severity : 'medium',
+    TRACK_STATUSES.includes(data.status) ? data.status : 'to_do', reporterId, ts, ts);
+  return getVapt(id);
+}
+function updateVapt(id, data) {
+  const v = getVapt(id); if (!v) return null;
+  const next = {
+    title: data.title !== undefined ? String(data.title).trim() : v.title,
+    description: data.description !== undefined ? String(data.description) : v.description,
+    severity: SEVERITIES.includes(data.severity) ? data.severity : v.severity,
+    status: TRACK_STATUSES.includes(data.status) ? data.status : v.status,
+    updated_at: now(), id,
+  };
+  db.prepare(`UPDATE vapt_findings SET title=@title, description=@description, severity=@severity, status=@status, updated_at=@updated_at WHERE id=@id`).run(next);
+  return getVapt(id);
+}
+function deleteVapt(id) { return db.prepare(`DELETE FROM vapt_findings WHERE id=?`).run(id).changes > 0; }
+
+// --- Compliance items ---
+const _insComp = db.prepare(`INSERT INTO compliance_items (id, project_id, framework, control, title, status, reporter_id, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?)`);
+function listComplianceForUser(userId) {
+  return db.prepare(`
+    SELECT c.*, p.name AS project_name, p.key AS project_key
+    FROM compliance_items c JOIN project_members m ON m.project_id = c.project_id AND m.user_id = ?
+    JOIN projects p ON p.id = c.project_id
+    ORDER BY c.created_at DESC
+  `).all(userId);
+}
+function getCompliance(id) { return db.prepare(`SELECT * FROM compliance_items WHERE id = ?`).get(id); }
+function createCompliance(projectId, data, reporterId) {
+  const id = uid(); const ts = now();
+  _insComp.run(id, projectId, String(data.framework || 'General').trim(), String(data.control || '').trim(),
+    String(data.title || 'Untitled').trim(), TRACK_STATUSES.includes(data.status) ? data.status : 'to_do', reporterId, ts, ts);
+  return getCompliance(id);
+}
+function updateCompliance(id, data) {
+  const c = getCompliance(id); if (!c) return null;
+  const next = {
+    framework: data.framework !== undefined ? String(data.framework).trim() : c.framework,
+    control: data.control !== undefined ? String(data.control).trim() : c.control,
+    title: data.title !== undefined ? String(data.title).trim() : c.title,
+    status: TRACK_STATUSES.includes(data.status) ? data.status : c.status,
+    updated_at: now(), id,
+  };
+  db.prepare(`UPDATE compliance_items SET framework=@framework, control=@control, title=@title, status=@status, updated_at=@updated_at WHERE id=@id`).run(next);
+  return getCompliance(id);
+}
+function deleteCompliance(id) { return db.prepare(`DELETE FROM compliance_items WHERE id=?`).run(id).changes > 0; }
+
 // --- Audit log (OWASP A09) ---
 function writeAudit({ actorId = null, actorEmail = null, action, targetType = null, targetId = null, ip = null, plane = null, detail = null }) {
   db.prepare(`
@@ -248,13 +317,15 @@ function listAudit({ limit = 200, offset = 0 } = {}) {
 }
 
 module.exports = {
-  STATUSES, TYPES, PRIORITIES, ROLES, LOCK_MINUTES,
+  STATUSES, TYPES, PRIORITIES, ROLES, TRACK_STATUSES, SEVERITIES, LOCK_MINUTES,
   createUser, getUserByEmail, getUserById, publicUser, isLocked,
   recordLoginSuccess, recordLoginFailure,
-  listUsers, setUserRole, setUserStatus, countActiveSuperadmins,
+  listUsers, setUserRole, setUserStatus, setUserPassword, countActiveSuperadmins,
   createProject, listProjectsForUser, getProject, isMember, listMembers, addMember,
   listAllProjects, deleteProject,
   createIssue, listIssues, getIssue, updateIssue, deleteIssue,
   listComments, addComment,
+  listVaptForUser, getVapt, createVapt, updateVapt, deleteVapt,
+  listComplianceForUser, getCompliance, createCompliance, updateCompliance, deleteCompliance,
   writeAudit, listAudit,
 };

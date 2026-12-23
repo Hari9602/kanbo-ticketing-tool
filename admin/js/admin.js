@@ -1,10 +1,11 @@
-// Kanbo admin console (served on the admin port only). XSS-safe DOM building
-// (textContent, never innerHTML with data). Sends the csrf_a double-submit token.
+// Kanbo admin console (admin + superadmin). XSS-safe DOM building. Sends csrf_a.
 'use strict';
 
 const root = document.getElementById('root');
 let me = null;
 let activeTab = 'users';
+
+const cap = (r) => (r === 'superadmin' ? 'Superadmin' : r === 'admin' ? 'Admin' : 'User');
 
 // --- helpers ---
 function el(tag, attrs = {}, kids = []) {
@@ -41,6 +42,20 @@ function toast(msg, type = '') {
 }
 function fmt(iso) { return iso ? new Date(iso).toLocaleString() : '—'; }
 
+function modal({ title, body, actions = [] }) {
+  const foot = actions.length ? el('div', { class: 'modal-foot' }, actions.map((a) =>
+    el('button', { class: `btn ${a.variant || 'btn-ghost'}`, text: a.label, onClick: () => a.onClick(close) }))) : null;
+  const m = el('div', { class: 'modal' }, [
+    el('div', { class: 'modal-head' }, [title, el('button', { class: 'x', text: '×', onClick: () => close() })]),
+    el('div', { class: 'modal-body' }, [body]), foot,
+  ]);
+  const scrim = el('div', { class: 'modal-scrim', onClick: (e) => { if (e.target === scrim) close(); } }, [m]);
+  document.body.appendChild(scrim);
+  function close() { scrim.remove(); }
+  const fi = m.querySelector('input, select'); if (fi) setTimeout(() => fi.focus(), 30);
+  return { close };
+}
+
 // --- boot ---
 async function boot() {
   try { const r = await api('/auth/me'); me = r.user; renderApp(); }
@@ -53,7 +68,6 @@ function renderLogin(errMsg) {
   const btn = el('button', { class: 'btn btn-primary', type: 'submit', text: 'Sign in' });
   btn.style.width = '100%'; btn.style.justifyContent = 'center';
   const errBox = errMsg ? el('div', { class: 'err', text: errMsg }) : null;
-
   const form = el('form', {}, [
     errBox,
     el('div', { class: 'field' }, [el('label', { text: 'Email' }), email]),
@@ -66,12 +80,11 @@ function renderLogin(errMsg) {
     try { const r = await api('/auth/login', { method: 'POST', body: { email: email.value.trim(), password: pass.value } }); me = r.user; renderApp(); }
     catch (err) { renderLogin(err.message); }
   });
-
   root.replaceChildren(el('div', { class: 'login-wrap' }, [
     el('div', { class: 'login-card' }, [
       el('div', { class: 'login-badge' }, [el('span', { class: 'mark', text: 'K' }), 'Kanbo', el('span', { class: 'tag', text: 'Admin' })]),
       el('h1', { text: 'Admin console' }),
-      el('p', { class: 'sub', text: 'Restricted to superadministrators.' }),
+      el('p', { class: 'sub', text: 'Restricted to administrators.' }),
       form,
       el('div', { class: 'login-hint' }, ['Demo — ', el('b', { text: 'admin@kanbo.local' }), ' / ', el('b', { text: 'adminpass123' })]),
     ]),
@@ -84,9 +97,10 @@ async function logout() { try { await api('/auth/logout', { method: 'POST' }); }
 function renderApp() {
   const tabs = ['users', 'projects', 'audit'];
   const labels = { users: 'Users', projects: 'Projects', audit: 'Audit log' };
+  const roleTag = cap(me.role);
   root.replaceChildren(
     el('div', { class: 'topbar' }, [
-      el('div', { class: 'brand' }, [el('span', { class: 'mark', text: 'K' }), 'Kanbo', el('span', { class: 'tag', text: 'Admin' })]),
+      el('div', { class: 'brand' }, [el('span', { class: 'mark', text: 'K' }), 'Kanbo', el('span', { class: 'tag', text: roleTag })]),
       el('div', { class: 'who' }, [el('span', { text: `${me.name} · ${me.email}` }), el('button', { class: 'btn btn-ghost btn-sm', text: 'Sign out', onClick: logout })]),
     ]),
     el('div', { class: 'tabs' }, tabs.map((t) =>
@@ -98,39 +112,85 @@ function renderApp() {
   else if (activeTab === 'projects') loadProjects();
   else loadAudit();
 }
-
 function setContent(node) { const c = document.getElementById('content'); if (c) c.replaceChildren(node); }
+
+// --- Create user ---
+function createUserModal() {
+  const email = el('input', { class: 'input', type: 'email', placeholder: 'person@company.com' });
+  const name = el('input', { class: 'input', placeholder: 'Full name' });
+  const pass = el('input', { class: 'input', type: 'password', placeholder: 'Min 10, letters + numbers' });
+  const roles = me.role === 'superadmin' ? ['user', 'admin', 'superadmin'] : ['user', 'admin'];
+  const roleSel = el('select', { class: 'sel' }, roles.map((r) => el('option', { value: r, text: cap(r), ...(r === 'user' ? { selected: 'selected' } : {}) })));
+  const body = el('div', {}, [
+    el('div', { class: 'field' }, [el('label', { text: 'Email' }), email]),
+    el('div', { class: 'field' }, [el('label', { text: 'Name' }), name]),
+    el('div', { class: 'row' }, [
+      el('div', { class: 'field' }, [el('label', { text: 'Role' }), roleSel]),
+      el('div', { class: 'field' }, [el('label', { text: 'Password' }), pass]),
+    ]),
+  ]);
+  modal({
+    title: 'Create user', body,
+    actions: [
+      { label: 'Cancel', variant: 'btn-ghost', onClick: (c) => c() },
+      { label: 'Create', variant: 'btn-primary', onClick: async (c) => {
+        try { await api('/users', { method: 'POST', body: { email: email.value.trim(), name: name.value.trim(), password: pass.value, role: roleSel.value } }); toast('User created', 'success'); c(); loadUsers(); }
+        catch (err) { toast(err.message, 'error'); }
+      } },
+    ],
+  });
+}
+
+function resetPasswordModal(u) {
+  const pass = el('input', { class: 'input', type: 'password', placeholder: 'New password — min 10, letters + numbers' });
+  modal({
+    title: `Reset password`,
+    body: el('div', {}, [el('div', { class: 'field' }, [el('label', { text: `${u.name} · ${u.email}` }), pass])]),
+    actions: [
+      { label: 'Cancel', variant: 'btn-ghost', onClick: (c) => c() },
+      { label: 'Reset password', variant: 'btn-danger', onClick: async (c) => {
+        try { await api(`/users/${u.id}/password`, { method: 'PATCH', body: { password: pass.value } }); toast('Password reset', 'success'); c(); }
+        catch (err) { toast(err.message, 'error'); }
+      } },
+    ],
+  });
+}
 
 // --- Users ---
 async function loadUsers() {
   let users; try { users = await api('/users'); } catch (e) { return toast(e.message, 'error'); }
+  const canSuper = me.role === 'superadmin';
   const rows = users.map((u) => {
     const isSelf = u.id === me.id;
-    const roleSel = el('select', { class: 'sel' }, ['user', 'superadmin'].map((r) =>
-      el('option', { value: r, text: r === 'superadmin' ? 'Superadmin' : 'User', ...(r === u.role ? { selected: 'selected' } : {}) })));
-    roleSel.disabled = isSelf;
+    const protectedSuper = u.role === 'superadmin' && !canSuper; // admins can't touch superadmins
+    const opts = ['user', 'admin'];
+    if (canSuper || u.role === 'superadmin') opts.push('superadmin');
+    const roleSel = el('select', { class: 'sel' }, opts.map((r) => el('option', { value: r, text: cap(r), ...(r === u.role ? { selected: 'selected' } : {}) })));
+    roleSel.disabled = isSelf || protectedSuper;
     roleSel.addEventListener('change', async () => {
       try { await api(`/users/${u.id}/role`, { method: 'PATCH', body: { role: roleSel.value } }); toast('Role updated', 'success'); loadUsers(); }
       catch (err) { toast(err.message, 'error'); loadUsers(); }
     });
     const toggle = el('button', { class: `btn btn-sm ${u.status === 'active' ? 'btn-danger' : 'btn-ghost'}`, text: u.status === 'active' ? 'Disable' : 'Enable' });
-    toggle.disabled = isSelf;
+    toggle.disabled = isSelf || protectedSuper;
     toggle.addEventListener('click', async () => {
       try { await api(`/users/${u.id}/status`, { method: 'PATCH', body: { status: u.status === 'active' ? 'disabled' : 'active' } }); toast('Status updated', 'success'); loadUsers(); }
       catch (err) { toast(err.message, 'error'); }
     });
+    const resetBtn = canSuper ? el('button', { class: 'btn btn-sm btn-ghost', text: 'Reset password', onClick: () => resetPasswordModal(u) }) : null;
     return el('tr', {}, [
       el('td', {}, [el('div', { class: 'u-name' }, [u.name, isSelf ? el('span', { class: 'self', text: 'you' }) : null]), el('div', { class: 'u-email', text: u.email })]),
       el('td', {}, [roleSel]),
       el('td', {}, [el('span', { class: `pill ${u.status}`, text: u.status })]),
       el('td', { class: 'muted mono', text: fmt(u.last_login_at) }),
-      el('td', {}, [toggle]),
+      el('td', {}, [el('div', { class: 'actions' }, [toggle, resetBtn])]),
     ]);
   });
+  const createBtn = el('button', { class: 'btn btn-primary btn-sm', text: '+ Create user', onClick: createUserModal });
   setContent(el('div', { class: 'card' }, [
-    el('div', { class: 'card-title' }, ['Users', el('span', { class: 'count', text: `${users.length} total` })]),
+    el('div', { class: 'card-title' }, ['Users', el('div', { class: 'actions' }, [el('span', { class: 'count', text: `${users.length} total` }), createBtn])]),
     el('table', {}, [
-      el('thead', {}, [el('tr', {}, [el('th', { text: 'User' }), el('th', { text: 'Role' }), el('th', { text: 'Status' }), el('th', { text: 'Last login' }), el('th', { text: '' })])]),
+      el('thead', {}, [el('tr', {}, [el('th', { text: 'User' }), el('th', { text: 'Role' }), el('th', { text: 'Status' }), el('th', { text: 'Last login' }), el('th', { text: 'Actions' })])]),
       el('tbody', {}, rows),
     ]),
   ]));

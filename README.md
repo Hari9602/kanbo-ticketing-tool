@@ -27,11 +27,17 @@ same port.
 
 ## Roles
 
-- **Global role** (`superadmin` / `user`) governs the admin console.
+- **Global role** (`superadmin` / `admin` / `user`) governs the admin console.
+  - **superadmin** — full control, including password resets and managing other
+    superadmins.
+  - **admin** — same access as a superadmin **except**: cannot reset passwords,
+    and cannot grant, modify, or disable the `superadmin` role.
+  - **user** — uses the product (board, issues, VAPT/Compliance), no console access.
 - **Project role** (`owner` / `member`) governs project data.
-- New sign-ups are always `user` (role cannot be set at registration — no
-  privilege escalation via mass assignment). Superadmins are provisioned by the
-  seed or promoted by another superadmin.
+- **No self-registration.** Accounts are created only by an admin/superadmin from
+  the console (an admin may create `user`/`admin`; only a superadmin may create a
+  `superadmin`). Roles can never be set by the account holder — no privilege
+  escalation via mass assignment.
 
 ## Features
 
@@ -39,8 +45,14 @@ same port.
 - Kanban board (To Do / In Progress / In Review / Done) with drag-and-drop
 - Issues: type, priority, assignee, description; inline-editing slide-over panel
 - Comments; text search and filters; keyboard shortcuts
-- Superadmin console: manage user roles & status, oversee all projects, view the
-  security audit log
+- Admin console: create users, manage roles & status, reset passwords (superadmin
+  only), oversee all projects, view the security audit log
+- **VAPT tracker + dashboard** — track vulnerability findings by severity and
+  status (To Do / In Progress / Done), with a pie chart, remediation coverage,
+  and severity breakdown, consolidated across your projects
+- **Compliance tracker + dashboard** — track controls by framework and status,
+  with the same consolidated dashboarding
+- **Export to CSV or Excel** from either tracker
 - Account lockout, rate limiting, and a full audit trail
 
 ## Security controls

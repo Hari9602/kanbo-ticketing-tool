@@ -76,13 +76,14 @@ function verify(req, plane) {
 
 // Middleware factory. `repo` is injected to re-check the live user on each request
 // (status/role changes take effect immediately — no stale token trust).
-function requireAuth(plane, repo, { superadmin = false } = {}) {
+// `roles`: optional allow-list of roles permitted on this plane/route.
+function requireAuth(plane, repo, { roles = null } = {}) {
   return function (req, res, next) {
     const payload = verify(req, plane);
     if (!payload) return res.status(401).json({ error: 'Authentication required.' });
     const user = repo.getUserById(payload.sub);
     if (!user || user.status !== 'active') return res.status(401).json({ error: 'Account unavailable.' });
-    if (superadmin && user.role !== 'superadmin') return res.status(403).json({ error: 'Forbidden.' });
+    if (roles && !roles.includes(user.role)) return res.status(403).json({ error: 'Forbidden.' });
     req.user = { id: user.id, email: user.email, name: user.name, role: user.role };
     next();
   };

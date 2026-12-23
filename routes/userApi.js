@@ -20,20 +20,11 @@ module.exports = function userApi({ repo, auth, security }) {
   const audit = (req, e) => repo.writeAudit({ ip: ip(req), plane: 'user', ...e });
 
   // --- Auth ---
+  // Self-registration is disabled by design. Accounts are provisioned only by an
+  // administrator from the admin console (least-privilege account lifecycle).
   r.post('/auth/register', authLimiter, (req, res) => {
-    const email = s(req.body && req.body.email, CAP.email).trim().toLowerCase();
-    const name = s(req.body && req.body.name, CAP.name).trim();
-    const password = (req.body && req.body.password) || '';
-    if (!EMAIL_RE.test(email)) return res.status(400).json({ error: 'A valid email is required.' });
-    if (!name) return res.status(400).json({ error: 'Name is required.' });
-    const pwErr = auth.validatePassword(password);
-    if (pwErr) return res.status(400).json({ error: pwErr });
-    if (repo.getUserByEmail(email)) return res.status(409).json({ error: 'An account with that email already exists.' });
-
-    const user = repo.createUser({ email, name, passwordHash: auth.hashPassword(password), role: 'user' });
-    audit(req, { actorId: user.id, actorEmail: user.email, action: 'user.register', targetType: 'user', targetId: user.id });
-    auth.setAuthCookie(res, 'user', auth.signToken(user, 'user'));
-    res.status(201).json({ user: repo.publicUser(user) });
+    audit(req, { action: 'user.register.blocked' });
+    return res.status(403).json({ error: 'Self-registration is disabled. Please ask an administrator to create your account.' });
   });
 
   r.post('/auth/login', authLimiter, (req, res) => {
@@ -144,6 +135,62 @@ module.exports = function userApi({ repo, auth, security }) {
     const body = s(req.body && req.body.body, CAP.comment).trim();
     if (!body) return res.status(400).json({ error: 'Comment cannot be empty.' });
     res.status(201).json(repo.addComment(i.id, req.user.id, body));
+  });
+
+  // --- VAPT findings (project-scoped; membership enforced) ---
+  const vaptOr404 = (req, res) => {
+    const v = repo.getVapt(req.params.id);
+    if (!v || !repo.isMember(v.project_id, req.user.id)) { res.status(404).json({ error: 'Finding not found.' }); return null; }
+    return v;
+  };
+  r.get('/vapt', requireUser, (req, res) => res.json(repo.listVaptForUser(req.user.id)));
+  r.post('/projects/:id/vapt', requireUser, (req, res) => {
+    const p = projectOr404(req, res); if (!p) return;
+    const title = s(req.body && req.body.title, CAP.title).trim();
+    if (!title) return res.status(400).json({ error: 'Finding title is required.' });
+    const v = repo.createVapt(p.id, { title, description: s(req.body && req.body.description, CAP.desc), severity: req.body && req.body.severity, status: req.body && req.body.status }, req.user.id);
+    audit(req, { actorId: req.user.id, actorEmail: req.user.email, action: 'vapt.create', targetType: 'vapt', targetId: v.id });
+    res.status(201).json(v);
+  });
+  r.patch('/vapt/:id', requireUser, (req, res) => {
+    const v = vaptOr404(req, res); if (!v) return;
+    const b = req.body || {};
+    const upd = repo.updateVapt(v.id, { title: b.title !== undefined ? s(b.title, CAP.title) : undefined, description: b.description !== undefined ? s(b.description, CAP.desc) : undefined, severity: b.severity, status: b.status });
+    res.json(upd);
+  });
+  r.delete('/vapt/:id', requireUser, (req, res) => {
+    const v = vaptOr404(req, res); if (!v) return;
+    repo.deleteVapt(v.id);
+    audit(req, { actorId: req.user.id, actorEmail: req.user.email, action: 'vapt.delete', targetType: 'vapt', targetId: v.id });
+    res.status(204).end();
+  });
+
+  // --- Compliance items (project-scoped; membership enforced) ---
+  const compOr404 = (req, res) => {
+    const c = repo.getCompliance(req.params.id);
+    if (!c || !repo.isMember(c.project_id, req.user.id)) { res.status(404).json({ error: 'Item not found.' }); return null; }
+    return c;
+  };
+  r.get('/compliance', requireUser, (req, res) => res.json(repo.listComplianceForUser(req.user.id)));
+  r.post('/projects/:id/compliance', requireUser, (req, res) => {
+    const p = projectOr404(req, res); if (!p) return;
+    const title = s(req.body && req.body.title, CAP.title).trim();
+    if (!title) return res.status(400).json({ error: 'Control title is required.' });
+    const c = repo.createCompliance(p.id, { title, framework: s(req.body && req.body.framework, 60), control: s(req.body && req.body.control, 120), status: req.body && req.body.status }, req.user.id);
+    audit(req, { actorId: req.user.id, actorEmail: req.user.email, action: 'compliance.create', targetType: 'compliance', targetId: c.id });
+    res.status(201).json(c);
+  });
+  r.patch('/compliance/:id', requireUser, (req, res) => {
+    const c = compOr404(req, res); if (!c) return;
+    const b = req.body || {};
+    const upd = repo.updateCompliance(c.id, { title: b.title !== undefined ? s(b.title, CAP.title) : undefined, framework: b.framework !== undefined ? s(b.framework, 60) : undefined, control: b.control !== undefined ? s(b.control, 120) : undefined, status: b.status });
+    res.json(upd);
+  });
+  r.delete('/compliance/:id', requireUser, (req, res) => {
+    const c = compOr404(req, res); if (!c) return;
+    repo.deleteCompliance(c.id);
+    audit(req, { actorId: req.user.id, actorEmail: req.user.email, action: 'compliance.delete', targetType: 'compliance', targetId: c.id });
+    res.status(204).end();
   });
 
   return r;
