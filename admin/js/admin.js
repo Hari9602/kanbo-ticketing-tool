@@ -92,7 +92,30 @@ function renderLogin(errMsg) {
   setTimeout(() => email.focus(), 30);
 }
 
-async function logout() { try { await api('/auth/logout', { method: 'POST' }); } catch { /* */ } me = null; renderLogin(); }
+async function doLogout(msg) {
+  stopIdle();
+  try { await api('/auth/logout', { method: 'POST' }); } catch { /* */ }
+  me = null;
+  renderLogin(typeof msg === 'string' ? msg : undefined);
+}
+function logout() { doLogout(); }
+
+// --- Idle session timeout: auto sign-out after 5 minutes of no activity ---
+const IDLE_MS = 5 * 60 * 1000;
+const BEAT_MS = 60 * 1000;
+let idleTimer = null;
+let lastBeat = 0;
+function resetIdle() { if (idleTimer) clearTimeout(idleTimer); idleTimer = setTimeout(onIdle, IDLE_MS); }
+function stopIdle() { if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; } }
+function startIdle() { lastBeat = Date.now(); resetIdle(); }
+function onActivity() {
+  if (!me || !idleTimer) return;
+  resetIdle();
+  const now = Date.now();
+  if (now - lastBeat > BEAT_MS) { lastBeat = now; api('/auth/me').catch(() => onIdle()); } // renew sliding cookie
+}
+function onIdle() { stopIdle(); doLogout('Signed out after 5 minutes of inactivity.'); }
+['mousemove', 'mousedown', 'keydown', 'scroll', 'touchstart'].forEach((ev) => document.addEventListener(ev, onActivity, { passive: true }));
 
 function renderApp() {
   const tabs = ['users', 'projects', 'audit'];
@@ -111,6 +134,7 @@ function renderApp() {
   if (activeTab === 'users') loadUsers();
   else if (activeTab === 'projects') loadProjects();
   else loadAudit();
+  startIdle();
 }
 function setContent(node) { const c = document.getElementById('content'); if (c) c.replaceChildren(node); }
 

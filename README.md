@@ -69,7 +69,7 @@ attack surface). `npm audit` reports **0 vulnerabilities**.
 | **A04 / API4 — Insecure design / resource abuse** | Rate limiting (per-IP global + stricter on auth); 32 KB body cap; input length caps; separate admin plane |
 | **A05 / API8 — Misconfiguration** | CSP, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`, COOP/CORP; `x-powered-by` removed; generic error responses (no stack traces) |
 | **A06 — Vulnerable components** | Only `express`, `cookie-parser`, `bcryptjs`, `jsonwebtoken` (current/patched); `npm audit` clean |
-| **A07 / API2 — Auth failures** | Strong password policy; account lockout after 5 failures (15 min); anti-enumeration (generic errors + constant-time dummy hash); live status/role re-check per request |
+| **A07 / API2 — Auth failures** | Strong password policy; account lockout after 5 failures (15 min); anti-enumeration (generic errors + constant-time dummy hash); live status/role re-check per request; **idle session timeout — 15 min (users) / 5 min (admins), sliding** |
 | **API3 — Mass assignment** | Strict field whitelists on create/update; role/owner/reporter never client-settable |
 | **API5 — Broken function-level auth** | Admin functions only exist on the admin plane behind a superadmin check |
 | **A09 — Logging & monitoring** | Append-only `audit_log` of logins, failures, lockouts, denials, and admin actions, viewable by superadmins |

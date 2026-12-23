@@ -48,6 +48,7 @@ async function showApp() {
   renderUserBox();
   wireOnce();
   renderWorkspaceNav();
+  startIdle();
   await loadProjects();
 }
 
@@ -168,12 +169,32 @@ function newProjectModal() {
   });
 }
 
-async function logout() {
+async function logout(msg) {
+  stopIdle();
   try { await api('/auth/logout', { method: 'POST' }); } catch { /* ignore */ }
   state.currentProjectId = null;
   state.projects = [];
+  wsView = null;
   showAuth();
+  if (typeof msg === 'string' && msg) toast(msg, 'error');
 }
+
+// --- Idle session timeout: auto sign-out after 15 minutes of no activity ---
+const IDLE_MS = 15 * 60 * 1000;
+const BEAT_MS = 60 * 1000;
+let idleTimer = null;
+let lastBeat = 0;
+function resetIdle() { if (idleTimer) clearTimeout(idleTimer); idleTimer = setTimeout(onIdle, IDLE_MS); }
+function stopIdle() { if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; } }
+function startIdle() { lastBeat = Date.now(); resetIdle(); }
+function onActivity() {
+  if (!state.user || !idleTimer) return;
+  resetIdle();
+  const now = Date.now();
+  if (now - lastBeat > BEAT_MS) { lastBeat = now; api('/auth/me').catch(() => onIdle()); } // renew sliding cookie
+}
+function onIdle() { stopIdle(); logout('Signed out after 15 minutes of inactivity.'); }
+['mousemove', 'mousedown', 'keydown', 'scroll', 'touchstart'].forEach((ev) => document.addEventListener(ev, onActivity, { passive: true }));
 
 let wired = false;
 function wireOnce() {

@@ -8,12 +8,14 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 
 const DATA_DIR = path.join(__dirname, 'data');
-const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 const SECURE_COOKIES = process.env.KANBO_SECURE === '1';
 
+// idleMs = sliding inactivity timeout per plane. The session ends after this long
+// with no activity (the cookie/JWT is renewed on every authenticated request).
+// Users: 15 minutes. Admins / superadmins: 5 minutes.
 const PLANES = {
-  user:  { cookie: 'kanbo_uid', aud: 'kanbo:user',  envKey: 'KANBO_USER_SECRET',  file: 'user.secret' },
-  admin: { cookie: 'kanbo_aid', aud: 'kanbo:admin', envKey: 'KANBO_ADMIN_SECRET', file: 'admin.secret' },
+  user:  { cookie: 'kanbo_uid', aud: 'kanbo:user',  envKey: 'KANBO_USER_SECRET',  file: 'user.secret',  idleMs: 15 * 60 * 1000 },
+  admin: { cookie: 'kanbo_aid', aud: 'kanbo:admin', envKey: 'KANBO_ADMIN_SECRET', file: 'admin.secret', idleMs: 5 * 60 * 1000 },
 };
 
 function loadSecret(plane) {
@@ -50,12 +52,12 @@ function signToken(user, plane) {
   return jwt.sign(
     { sub: user.id, email: user.email, name: user.name, role: user.role },
     SECRETS[plane],
-    { expiresIn: '7d', audience: cfg.aud, issuer: 'kanbo' }
+    { expiresIn: Math.floor(cfg.idleMs / 1000), audience: cfg.aud, issuer: 'kanbo' }
   );
 }
 function setAuthCookie(res, plane, token) {
   res.cookie(PLANES[plane].cookie, token, {
-    httpOnly: true, sameSite: 'lax', secure: SECURE_COOKIES, path: '/', maxAge: MAX_AGE_MS,
+    httpOnly: true, sameSite: 'lax', secure: SECURE_COOKIES, path: '/', maxAge: PLANES[plane].idleMs,
   });
 }
 function clearAuthCookie(res, plane) {
@@ -85,6 +87,8 @@ function requireAuth(plane, repo, { roles = null } = {}) {
     if (!user || user.status !== 'active') return res.status(401).json({ error: 'Account unavailable.' });
     if (roles && !roles.includes(user.role)) return res.status(403).json({ error: 'Forbidden.' });
     req.user = { id: user.id, email: user.email, name: user.name, role: user.role };
+    // Sliding idle window: renew the session cookie on each authenticated request.
+    setAuthCookie(res, plane, signToken(user, plane));
     next();
   };
 }
