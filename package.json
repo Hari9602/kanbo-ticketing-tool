@@ -1,0 +1,22 @@
+{
+  "name": "kanbo",
+  "version": "3.0.0",
+  "description": "Kanbo — a hardened, self-hosted issue tracker: Kanban board, accounts, role-based access, an isolated superadmin console on a separate port, SQLite, and OWASP/MITRE-aligned security controls. Open source, runs locally, no license fees.",
+  "license": "MIT",
+  "type": "commonjs",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "seed": "node seed.js"
+  },
+  "engines": {
+    "node": ">=22.5"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "cookie-parser": "^1.4.7",
+    "express": "^4.21.2",
+    "jsonwebtoken": "^9.0.2"
+  }
+}

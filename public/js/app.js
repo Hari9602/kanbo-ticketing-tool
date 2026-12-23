@@ -1,0 +1,167 @@
+// App bootstrap: auth gate, shell wiring, project nav, keyboard shortcuts.
+import { api } from '/js/api.js';
+import { state } from '/js/state.js';
+import { el, avatar, toast, openModal, closeTopModal } from '/js/ui.js';
+import { renderAuth } from '/js/auth.js';
+import * as board from '/js/board.js';
+
+const $ = (id) => document.getElementById(id);
+
+async function boot() {
+  try {
+    const me = await api('/auth/me');
+    state.user = me.user;
+    await showApp();
+  } catch {
+    showAuth();
+  } finally {
+    document.body.classList.remove('booting');
+  }
+}
+
+function showAuth() {
+  state.user = null;
+  $('app').classList.add('hidden');
+  $('auth').classList.remove('hidden');
+  renderAuth(onAuthed);
+}
+
+async function onAuthed(user) {
+  state.user = user;
+  $('auth').classList.add('hidden');
+  await showApp();
+}
+
+async function showApp() {
+  $('app').classList.remove('hidden');
+  renderUserBox();
+  wireOnce();
+  await loadProjects();
+}
+
+function renderUserBox() {
+  const box = $('user-box');
+  box.replaceChildren(
+    avatar(state.user, 'lg'),
+    el('div', { class: 'u-meta' }, [
+      el('div', { class: 'u-name', text: state.user.name }),
+      el('div', { class: 'u-email', text: state.user.email }),
+    ]),
+    el('button', { class: 'u-logout', title: 'Sign out', text: '⏻', onClick: logout }),
+  );
+}
+
+async function loadProjects() {
+  state.projects = await api('/projects');
+  renderProjectList();
+  if (state.projects.length) {
+    selectProject(state.currentProjectId && state.projects.some((p) => p.id === state.currentProjectId)
+      ? state.currentProjectId : state.projects[0].id);
+  } else {
+    renderNoProjects();
+  }
+}
+
+function renderProjectList() {
+  const list = $('project-list');
+  if (!state.projects.length) {
+    list.replaceChildren(el('div', { class: 'side-empty', text: 'No projects yet' }));
+    return;
+  }
+  list.replaceChildren(...state.projects.map((p) =>
+    el('div', {
+      class: `project-item${p.id === state.currentProjectId ? ' active' : ''}`,
+      onClick: () => selectProject(p.id),
+    }, [
+      el('span', { class: 'pkey', text: p.key }),
+      el('span', { style: 'flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap', text: p.name }),
+      el('span', { class: 'pcount', text: String(p.issue_count ?? 0) }),
+    ])
+  ));
+}
+
+function selectProject(id) {
+  state.currentProjectId = id;
+  renderProjectList();
+  const project = state.projects.find((p) => p.id === id);
+  if (project) board.openProject(project);
+}
+
+function renderNoProjects() {
+  $('crumbs').replaceChildren(el('span', { class: 'c-title', text: 'Welcome to Kanbo' }));
+  $('view').replaceChildren(el('div', { class: 'empty-state' }, [
+    el('div', { class: 'empty-inner' }, [
+      el('div', { class: 'ei-icon', text: '▦' }),
+      el('h3', { text: 'Create your first project' }),
+      el('p', { text: 'Projects hold your board, issues, and team. Spin one up to get started.' }),
+      el('button', { class: 'btn btn-primary', text: '+ New project', onClick: newProjectModal }),
+    ]),
+  ]));
+}
+
+function newProjectModal() {
+  const name = el('input', { class: 'input', placeholder: 'e.g. Website Redesign' });
+  const key = el('input', { class: 'input', placeholder: 'KEY', maxlength: '6', style: 'text-transform:uppercase' });
+  const desc = el('textarea', { class: 'textarea', rows: '2', placeholder: 'What is this project about? (optional)' });
+  name.addEventListener('input', () => { if (!key.dataset.touched) key.value = name.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6); });
+  key.addEventListener('input', () => { key.dataset.touched = '1'; });
+
+  const { close } = openModal({
+    title: 'New project',
+    body: el('div', {}, [
+      el('div', { class: 'row' }, [
+        el('div', { class: 'field' }, [el('label', { text: 'Name' }), name]),
+        el('div', { class: 'field' }, [el('label', { text: 'Key' }), key]),
+      ]),
+      el('div', { class: 'field' }, [el('label', { text: 'Description' }), desc]),
+    ]),
+    actions: [
+      { label: 'Cancel', variant: 'btn-ghost', onClick: (c) => c() },
+      {
+        label: 'Create project', variant: 'btn-primary', onClick: async () => {
+          if (!name.value.trim()) { name.focus(); return; }
+          try {
+            const project = await api('/projects', { method: 'POST', body: { name: name.value, key: key.value, description: desc.value } });
+            close();
+            state.projects.push(project);
+            selectProject(project.id);
+            toast('Project created', 'success');
+          } catch (err) { toast(err.message, 'error'); }
+        },
+      },
+    ],
+  });
+}
+
+async function logout() {
+  try { await api('/auth/logout', { method: 'POST' }); } catch { /* ignore */ }
+  state.currentProjectId = null;
+  state.projects = [];
+  showAuth();
+}
+
+let wired = false;
+function wireOnce() {
+  if (wired) return;
+  wired = true;
+
+  $('add-project').addEventListener('click', newProjectModal);
+  $('new-issue').addEventListener('click', () => board.newIssueModal());
+
+  const search = $('search');
+  search.addEventListener('input', () => { state.search = search.value; if (state.currentProjectId) board.renderBoard(); });
+
+  document.addEventListener('keydown', (e) => {
+    const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
+    if (e.key === 'Escape') {
+      if (closeTopModal()) return;
+      if ($('panel').classList.contains('open')) { $('panel').classList.remove('open'); $('panel-scrim').classList.add('hidden'); state.openIssueId = null; }
+      return;
+    }
+    if (typing) return;
+    if (e.key === '/') { e.preventDefault(); search.focus(); }
+    else if (e.key === 'c' && state.currentProjectId) { e.preventDefault(); board.newIssueModal(); }
+  });
+}
+
+boot();

@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kanbo</title>
+  <link rel="stylesheet" href="/css/tokens.css" />
+  <link rel="stylesheet" href="/css/app.css" />
+</head>
+<body class="booting">
+  <!-- Boot splash -->
+  <div id="boot" class="boot"><div class="boot-mark">K</div></div>
+
+  <!-- Auth screen (filled by auth.js) -->
+  <div id="auth" class="auth hidden"></div>
+
+  <!-- App shell -->
+  <div id="app" class="app hidden">
+    <aside class="sidebar">
+      <div class="side-brand">
+        <span class="brand-mark">K</span>
+        <span class="brand-name">Kanbo</span>
+      </div>
+
+      <nav class="side-nav">
+        <div class="side-label">
+          <span>Projects</span>
+          <button id="add-project" class="side-add" title="New project" aria-label="New project">+</button>
+        </div>
+        <ul id="project-list" class="project-list"></ul>
+      </nav>
+
+      <div class="side-foot">
+        <div id="user-box" class="user-box"></div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div id="crumbs" class="crumbs"></div>
+        <div class="top-actions">
+          <div class="search">
+            <svg viewBox="0 0 16 16" class="search-icon" aria-hidden="true"><path d="M11.1 11.1 14 14m-1.5-6.5a5 5 0 1 1-10 0 5 5 0 0 1 10 0Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+            <input id="search" type="search" placeholder="Search issues" autocomplete="off" />
+            <kbd>/</kbd>
+          </div>
+          <button id="new-issue" class="btn btn-primary">
+            <span class="btn-plus">+</span> New issue
+          </button>
+        </div>
+      </header>
+      <section id="view" class="view"></section>
+    </main>
+  </div>
+
+  <!-- Slide-over issue panel -->
+  <div id="panel-scrim" class="scrim hidden"></div>
+  <aside id="panel" class="panel"></aside>
+
+  <!-- Overlays -->
+  <div id="modal-root"></div>
+  <div id="toast-root" class="toast-root"></div>
+
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>
