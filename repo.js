@@ -23,7 +23,7 @@ const _insUser = db.prepare(
 );
 const _userByEmail = db.prepare(`SELECT * FROM users WHERE email = ?`);
 const _userById = db.prepare(
-  `SELECT id, email, name, role, status, failed_attempts, locked_until, last_login_at, created_at
+  `SELECT id, email, name, role, status, failed_attempts, locked_until, last_login_at, session_epoch, created_at
    FROM users WHERE id = ?`
 );
 
@@ -80,8 +80,29 @@ function setUserStatus(id, status) {
   return getUserById(id);
 }
 function setUserPassword(id, passwordHash) {
-  db.prepare(`UPDATE users SET password_hash = ?, failed_attempts = 0, locked_until = NULL WHERE id = ?`).run(passwordHash, id);
+  db.prepare(`UPDATE users SET password_hash = ?, failed_attempts = 0, locked_until = NULL, session_epoch = session_epoch + 1 WHERE id = ?`).run(passwordHash, id);
   return getUserById(id);
+}
+// Revoke all of a user's sessions (logout, idle-out, forced). Old tokens become invalid.
+function bumpSessionEpoch(id) {
+  db.prepare(`UPDATE users SET session_epoch = session_epoch + 1 WHERE id = ?`).run(id);
+}
+// Delete a user: reassign their owned projects to reassignToId, null their issue
+// references, drop their comments, then delete the user (memberships cascade).
+function deleteUser(id, reassignToId) {
+  db.exec('BEGIN');
+  try {
+    db.prepare(`UPDATE projects SET owner_id = ? WHERE owner_id = ?`).run(reassignToId, id);
+    db.prepare(`UPDATE issues SET assignee_id = NULL WHERE assignee_id = ?`).run(id);
+    db.prepare(`UPDATE issues SET reporter_id = NULL WHERE reporter_id = ?`).run(id);
+    db.prepare(`DELETE FROM comments WHERE author_id = ?`).run(id);
+    const res = db.prepare(`DELETE FROM users WHERE id = ?`).run(id);
+    db.exec('COMMIT');
+    return res.changes > 0;
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
 }
 function countActiveSuperadmins() {
   return db.prepare(`SELECT COUNT(*) AS n FROM users WHERE role = 'superadmin' AND status = 'active'`).get().n;
@@ -273,7 +294,7 @@ module.exports = {
   STATUSES, TYPES, PRIORITIES, ROLES, CATEGORIES, LOCK_MINUTES,
   createUser, getUserByEmail, getUserById, publicUser, isLocked,
   recordLoginSuccess, recordLoginFailure,
-  listUsers, setUserRole, setUserStatus, setUserPassword, countActiveSuperadmins,
+  listUsers, setUserRole, setUserStatus, setUserPassword, countActiveSuperadmins, bumpSessionEpoch, deleteUser,
   createProject, listProjectsForUser, getProject, isMember, listMembers, addMember,
   listAllProjects, deleteProject,
   createIssue, listIssues, getIssue, updateIssue, deleteIssue, listIssuesForUser,

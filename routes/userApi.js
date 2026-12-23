@@ -45,7 +45,12 @@ module.exports = function userApi({ repo, auth, security }) {
     res.json({ user: repo.publicUser(user) });
   });
 
-  r.post('/auth/logout', (req, res) => { auth.clearAuthCookie(res, 'user'); res.status(204).end(); });
+  r.post('/auth/logout', (req, res) => {
+    const uid = auth.currentUserId(req, 'user');
+    if (uid) repo.bumpSessionEpoch(uid); // revoke this session server-side
+    auth.clearAuthCookie(res, 'user');
+    res.status(204).end();
+  });
   r.get('/auth/me', requireUser, (req, res) => res.json({ user: req.user }));
   r.get('/meta', requireUser, (req, res) => res.json({ statuses: repo.STATUSES, types: repo.TYPES, priorities: repo.PRIORITIES, categories: repo.CATEGORIES }));
 

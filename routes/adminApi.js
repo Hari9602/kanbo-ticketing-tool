@@ -45,7 +45,12 @@ module.exports = function adminApi({ repo, auth, security }) {
     res.json({ user: repo.publicUser(user) });
   });
 
-  r.post('/auth/logout', (req, res) => { auth.clearAuthCookie(res, 'admin'); res.status(204).end(); });
+  r.post('/auth/logout', (req, res) => {
+    const uid = auth.currentUserId(req, 'admin');
+    if (uid) repo.bumpSessionEpoch(uid); // revoke this session server-side
+    auth.clearAuthCookie(res, 'admin');
+    res.status(204).end();
+  });
   r.get('/auth/me', requireAdmin, (req, res) => res.json({ user: req.user }));
 
   // --- Users ---
@@ -116,6 +121,20 @@ module.exports = function adminApi({ repo, auth, security }) {
     repo.setUserPassword(target.id, auth.hashPassword(password));
     audit(req, { actorId: req.user.id, actorEmail: req.user.email, action: 'admin.user.password_reset', targetType: 'user', targetId: target.id });
     res.json({ ok: true });
+  });
+
+  // Delete a user — SUPERADMIN ONLY (admins are explicitly excluded).
+  r.delete('/users/:id', requireAdmin, (req, res) => {
+    if (req.user.role !== 'superadmin') return res.status(403).json({ error: 'Only a superadmin can delete users.' });
+    const target = repo.getUserById(req.params.id);
+    if (!target) return res.status(404).json({ error: 'User not found.' });
+    if (target.id === req.user.id) return res.status(400).json({ error: 'You cannot delete your own account.' });
+    if (target.role === 'superadmin' && repo.countActiveSuperadmins() <= 1) {
+      return res.status(400).json({ error: 'Cannot delete the last active superadmin.' });
+    }
+    repo.deleteUser(target.id, req.user.id); // reassigns their projects to you
+    audit(req, { actorId: req.user.id, actorEmail: req.user.email, action: 'admin.user.delete', targetType: 'user', targetId: target.id, detail: target.email });
+    res.status(204).end();
   });
 
   // --- Projects (oversight) ---

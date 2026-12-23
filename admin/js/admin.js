@@ -63,7 +63,7 @@ async function boot() {
 }
 
 function renderLogin(errMsg) {
-  const email = el('input', { class: 'input', type: 'email', placeholder: 'admin@kanbo.local' });
+  const email = el('input', { class: 'input', type: 'email', placeholder: 'you@company.com' });
   const pass = el('input', { class: 'input', type: 'password', placeholder: '••••••••' });
   const btn = el('button', { class: 'btn btn-primary', type: 'submit', text: 'Sign in' });
   btn.style.width = '100%'; btn.style.justifyContent = 'center';
@@ -86,7 +86,6 @@ function renderLogin(errMsg) {
       el('h1', { text: 'Admin console' }),
       el('p', { class: 'sub', text: 'Restricted to administrators.' }),
       form,
-      el('div', { class: 'login-hint' }, ['Demo — ', el('b', { text: 'admin@kanbo.local' }), ' / ', el('b', { text: 'adminpass123' })]),
     ]),
   ]));
   setTimeout(() => email.focus(), 30);
@@ -187,6 +186,13 @@ function createUserModal() {
   });
 }
 
+async function deleteUserConfirm(u) {
+  if (u.id === me.id) { toast('You cannot delete your own account.', 'error'); return; }
+  if (!confirm(`Delete ${u.name} (${u.email})?\n\nTheir projects are reassigned to you and their comments are removed. This cannot be undone.`)) return;
+  try { await api(`/users/${u.id}`, { method: 'DELETE' }); toast('User deleted', 'success'); loadUsers(); }
+  catch (err) { toast(err.message, 'error'); }
+}
+
 function resetPasswordModal(u) {
   const pass = el('input', { class: 'input', type: 'password', placeholder: 'New password — min 10, letters + numbers' });
   modal({
@@ -224,12 +230,14 @@ async function loadUsers() {
       catch (err) { toast(err.message, 'error'); }
     });
     const resetBtn = canSuper ? el('button', { class: 'btn btn-sm btn-ghost', text: 'Reset password', onClick: () => resetPasswordModal(u) }) : null;
+    const deleteBtn = canSuper ? el('button', { class: 'btn btn-sm btn-danger', text: 'Delete', onClick: () => deleteUserConfirm(u) }) : null;
+    if (deleteBtn && isSelf) deleteBtn.disabled = true;
     return el('tr', {}, [
       el('td', {}, [el('div', { class: 'u-name' }, [u.name, isSelf ? el('span', { class: 'self', text: 'you' }) : null]), el('div', { class: 'u-email', text: u.email })]),
       el('td', {}, [roleSel]),
       el('td', {}, [el('span', { class: `pill ${u.status}`, text: u.status })]),
       el('td', { class: 'muted mono', text: fmt(u.last_login_at) }),
-      el('td', {}, [el('div', { class: 'actions' }, [toggle, resetBtn])]),
+      el('td', {}, [el('div', { class: 'actions' }, [toggle, resetBtn, deleteBtn])]),
     ]);
   });
   const createBtn = el('button', { class: 'btn btn-primary btn-sm', text: '+ Create user', onClick: createUserModal });

@@ -50,11 +50,7 @@ function buildScreen(mode, onAuthed) {
     'Accounts are created by your administrator.',
   ]);
 
-  const demo = mode === 'login'
-    ? el('div', { class: 'auth-demo' }, [
-        'Demo login — ', el('b', { text: 'demo@kanbo.local' }), ' / ', el('b', { text: 'demopass123' }),
-      ])
-    : null;
+  const demo = null; // demo credentials intentionally not shown in the UI
 
   const card = el('div', { class: 'auth-card' }, [
     el('div', { class: 'brand-mobile' }, [el('span', { class: 'brand-mark', text: 'K' }), 'Kanbo']),

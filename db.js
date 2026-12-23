@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS users (
   failed_attempts INTEGER NOT NULL DEFAULT 0,
   locked_until    TEXT,
   last_login_at   TEXT,
+  session_epoch   INTEGER NOT NULL DEFAULT 0,   -- bumped on logout/idle to revoke old tokens
   created_at      TEXT NOT NULL
 );
 
@@ -102,5 +103,6 @@ addColumnIfMissing('users', 'failed_attempts', `failed_attempts INTEGER NOT NULL
 addColumnIfMissing('users', 'locked_until', `locked_until TEXT`);
 addColumnIfMissing('users', 'last_login_at', `last_login_at TEXT`);
 addColumnIfMissing('issues', 'category', `category TEXT NOT NULL DEFAULT 'general'`);
+addColumnIfMissing('users', 'session_epoch', `session_epoch INTEGER NOT NULL DEFAULT 0`);
 
 module.exports = db;

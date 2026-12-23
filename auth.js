@@ -50,7 +50,7 @@ function verifyPassword(pw, hash) {
 function signToken(user, plane) {
   const cfg = PLANES[plane];
   return jwt.sign(
-    { sub: user.id, email: user.email, name: user.name, role: user.role },
+    { sub: user.id, email: user.email, name: user.name, role: user.role, se: user.session_epoch || 0 },
     SECRETS[plane],
     { expiresIn: Math.floor(cfg.idleMs / 1000), audience: cfg.aud, issuer: 'kanbo' }
   );
@@ -76,6 +76,13 @@ function verify(req, plane) {
   }
 }
 
+// Best-effort: the authenticated user id from a plane cookie, or null. Used by
+// logout to revoke the session even though the route itself isn't auth-guarded.
+function currentUserId(req, plane) {
+  const payload = verify(req, plane);
+  return payload ? payload.sub : null;
+}
+
 // Middleware factory. `repo` is injected to re-check the live user on each request
 // (status/role changes take effect immediately — no stale token trust).
 // `roles`: optional allow-list of roles permitted on this plane/route.
@@ -85,6 +92,9 @@ function requireAuth(plane, repo, { roles = null } = {}) {
     if (!payload) return res.status(401).json({ error: 'Authentication required.' });
     const user = repo.getUserById(payload.sub);
     if (!user || user.status !== 'active') return res.status(401).json({ error: 'Account unavailable.' });
+    // Server-side revocation: a logout/idle-out bumps session_epoch, invalidating
+    // every token issued before it — so a captured/old cookie stops working.
+    if ((payload.se || 0) !== (user.session_epoch || 0)) return res.status(401).json({ error: 'Session is no longer valid.' });
     if (roles && !roles.includes(user.role)) return res.status(403).json({ error: 'Forbidden.' });
     req.user = { id: user.id, email: user.email, name: user.name, role: user.role };
     // Sliding idle window: renew the session cookie on each authenticated request.
@@ -102,4 +112,5 @@ module.exports = {
   setAuthCookie,
   clearAuthCookie,
   requireAuth,
+  currentUserId,
 };

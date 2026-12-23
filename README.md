@@ -45,8 +45,8 @@ same port.
 - Kanban board (To Do / In Progress / In Review / Done) with drag-and-drop
 - Issues: type, priority, assignee, description; inline-editing slide-over panel
 - Comments; text search and filters; keyboard shortcuts
-- Admin console: create users, manage roles & status, reset passwords (superadmin
-  only), oversee all projects, view the security audit log
+- Admin console: create users, manage roles & status, reset passwords and delete
+  users (superadmin only), oversee all projects, view the security audit log
 - **Every board issue carries a mandatory category** — VAPT, Compliance, or General.
 - **VAPT, Compliance, and General dashboards** roll up the matching issues across
   *all* your projects: a status pie (Pending / In Progress / Done), completion
@@ -69,7 +69,7 @@ attack surface). `npm audit` reports **0 vulnerabilities**.
 | **A04 / API4 — Insecure design / resource abuse** | Rate limiting (per-IP global + stricter on auth); 32 KB body cap; input length caps; separate admin plane |
 | **A05 / API8 — Misconfiguration** | CSP, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`, COOP/CORP; `x-powered-by` removed; generic error responses (no stack traces) |
 | **A06 — Vulnerable components** | Only `express`, `cookie-parser`, `bcryptjs`, `jsonwebtoken` (current/patched); `npm audit` clean |
-| **A07 / API2 — Auth failures** | Strong password policy; account lockout after 5 failures (15 min); anti-enumeration (generic errors + constant-time dummy hash); live status/role re-check per request; **idle session timeout — 15 min (users) / 5 min (admins), sliding, with a 30-second "stay signed in" warning** |
+| **A07 / API2 — Auth failures** | Strong password policy; account lockout after 5 failures (15 min); anti-enumeration (generic errors + constant-time dummy hash); live status/role re-check per request; **idle session timeout — 15 min (users) / 5 min (admins), sliding, with a 30-second "stay signed in" warning**; **server-side session revocation** — logout, idle-out, and password reset bump a per-user session epoch so old/stolen cookies stop working |
 | **API3 — Mass assignment** | Strict field whitelists on create/update; role/owner/reporter never client-settable |
 | **API5 — Broken function-level auth** | Admin functions only exist on the admin plane behind a superadmin check |
 | **A09 — Logging & monitoring** | Append-only `audit_log` of logins, failures, lockouts, denials, and admin actions, viewable by superadmins |
