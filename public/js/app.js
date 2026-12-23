@@ -179,21 +179,44 @@ async function logout(msg) {
   if (typeof msg === 'string' && msg) toast(msg, 'error');
 }
 
-// --- Idle session timeout: auto sign-out after 15 minutes of no activity ---
+// --- Idle session timeout: warn, then auto sign-out after 15 min of no activity ---
 const IDLE_MS = 15 * 60 * 1000;
+const WARN_MS = 30 * 1000;      // show the warning 30s before signing out
 const BEAT_MS = 60 * 1000;
-let idleTimer = null;
-let lastBeat = 0;
-function resetIdle() { if (idleTimer) clearTimeout(idleTimer); idleTimer = setTimeout(onIdle, IDLE_MS); }
-function stopIdle() { if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; } }
-function startIdle() { lastBeat = Date.now(); resetIdle(); }
+let warnTimer = null, logoutTimer = null, countdownIv = null, lastBeat = 0, idleActive = false;
+const warningShown = () => !!logoutTimer;
+function clearIdleTimers() {
+  if (warnTimer) clearTimeout(warnTimer);
+  if (logoutTimer) clearTimeout(logoutTimer);
+  if (countdownIv) clearInterval(countdownIv);
+  warnTimer = logoutTimer = countdownIv = null;
+}
+function resetIdle() { clearIdleTimers(); hideWarning(); warnTimer = setTimeout(showWarning, IDLE_MS - WARN_MS); }
+function startIdle() { idleActive = true; lastBeat = Date.now(); resetIdle(); }
+function stopIdle() { idleActive = false; clearIdleTimers(); hideWarning(); }
 function onActivity() {
-  if (!state.user || !idleTimer) return;
+  if (!state.user || !idleActive || warningShown()) return; // during the warning, require an explicit choice
   resetIdle();
   const now = Date.now();
   if (now - lastBeat > BEAT_MS) { lastBeat = now; api('/auth/me').catch(() => onIdle()); } // renew sliding cookie
 }
 function onIdle() { stopIdle(); logout('Signed out after 15 minutes of inactivity.'); }
+function hideWarning() { const w = document.getElementById('idle-warning'); if (w) w.remove(); }
+function showWarning() {
+  hideWarning();
+  let remaining = Math.floor(WARN_MS / 1000);
+  const text = el('span', {});
+  const render = (n) => { text.textContent = `You'll be signed out in ${n}s due to inactivity.`; };
+  render(remaining);
+  const btn = el('button', { class: 'btn btn-primary', text: 'Stay signed in', onClick: stayActive });
+  btn.style.height = '30px'; btn.style.padding = '0 12px';
+  const bar = el('div', { id: 'idle-warning' }, [text, btn]);
+  Object.assign(bar.style, { position: 'fixed', bottom: '20px', left: '50%', transform: 'translateX(-50%)', zIndex: '90', background: 'var(--gray-900)', color: '#fff', padding: '10px 14px', borderRadius: '10px', boxShadow: 'var(--shadow-lg)', display: 'flex', gap: '12px', alignItems: 'center', fontSize: '13px' });
+  document.body.appendChild(bar);
+  countdownIv = setInterval(() => { remaining -= 1; if (remaining <= 0) clearInterval(countdownIv); else render(remaining); }, 1000);
+  logoutTimer = setTimeout(onIdle, WARN_MS);
+}
+function stayActive() { resetIdle(); lastBeat = Date.now(); api('/auth/me').catch(() => onIdle()); }
 ['mousemove', 'mousedown', 'keydown', 'scroll', 'touchstart'].forEach((ev) => document.addEventListener(ev, onActivity, { passive: true }));
 
 let wired = false;
