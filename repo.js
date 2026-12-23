@@ -127,6 +127,13 @@ function deleteSession(sid) {
 function deleteAllSessions(userId) {
   db.prepare(`DELETE FROM user_sessions WHERE user_id = ?`).run(userId);
 }
+// Purge sessions whose last activity is older than their plane's idle window
+// (their tokens have already expired). Caller supplies the per-plane ISO cutoffs.
+function cleanupStaleSessions({ user, admin }) {
+  return db.prepare(
+    `DELETE FROM user_sessions WHERE (plane = 'user' AND last_seen < ?) OR (plane = 'admin' AND last_seen < ?)`
+  ).run(user, admin).changes;
+}
 
 // --- Projects & membership ---
 const _insProject = db.prepare(
@@ -315,7 +322,7 @@ module.exports = {
   createUser, getUserByEmail, getUserById, publicUser, isLocked,
   recordLoginSuccess, recordLoginFailure,
   listUsers, setUserRole, setUserStatus, setUserPassword, countActiveSuperadmins, bumpSessionEpoch, deleteUser,
-  createSession, sessionValid, touchSession, deleteSession, deleteAllSessions,
+  createSession, sessionValid, touchSession, deleteSession, deleteAllSessions, cleanupStaleSessions,
   createProject, listProjectsForUser, getProject, isMember, listMembers, addMember,
   listAllProjects, deleteProject,
   createIssue, listIssues, getIssue, updateIssue, deleteIssue, listIssuesForUser,

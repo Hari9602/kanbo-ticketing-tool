@@ -24,5 +24,17 @@ if (USER_PORT === ADMIN_PORT) {
   process.exit(1);
 }
 
+// Periodically purge stale sessions (last activity past the plane's idle window —
+// their tokens have already expired). Runs at startup and every 5 minutes.
+function sweepSessions() {
+  const now = Date.now();
+  repo.cleanupStaleSessions({
+    user: new Date(now - auth.PLANES.user.idleMs).toISOString(),
+    admin: new Date(now - auth.PLANES.admin.idleMs).toISOString(),
+  });
+}
+sweepSessions();
+setInterval(sweepSessions, 5 * 60 * 1000).unref();
+
 userApp.listen(USER_PORT, () => console.log(`Kanbo user app   -> http://localhost:${USER_PORT}`));
 adminApp.listen(ADMIN_PORT, () => console.log(`Kanbo admin app  -> http://localhost:${ADMIN_PORT}`));
