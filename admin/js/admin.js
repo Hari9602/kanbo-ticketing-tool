@@ -98,6 +98,12 @@ async function doLogout(msg) {
   renderLogin(typeof msg === 'string' ? msg : undefined);
 }
 function logout() { doLogout(); }
+async function logoutAll() {
+  stopIdle();
+  try { await api('/auth/logout-all', { method: 'POST' }); } catch { /* */ }
+  me = null;
+  renderLogin('Signed out of all devices.');
+}
 
 // --- Idle session timeout: warn, then auto sign-out after 5 min of no activity ---
 const IDLE_MS = 5 * 60 * 1000;
@@ -145,7 +151,7 @@ function renderApp() {
   root.replaceChildren(
     el('div', { class: 'topbar' }, [
       el('div', { class: 'brand' }, [el('span', { class: 'mark', text: 'K' }), 'Kanbo', el('span', { class: 'tag', text: roleTag })]),
-      el('div', { class: 'who' }, [el('span', { text: `${me.name} · ${me.email}` }), el('button', { class: 'btn btn-ghost btn-sm', text: 'Sign out', onClick: logout })]),
+      el('div', { class: 'who' }, [el('span', { text: `${me.name} · ${me.email}` }), el('button', { class: 'btn btn-ghost btn-sm', text: 'Sign out all', onClick: logoutAll }), el('button', { class: 'btn btn-ghost btn-sm', text: 'Sign out', onClick: logout })]),
     ]),
     el('div', { class: 'tabs' }, tabs.map((t) =>
       el('button', { class: `tab${t === activeTab ? ' active' : ''}`, text: labels[t], onClick: () => { activeTab = t; renderApp(); } })

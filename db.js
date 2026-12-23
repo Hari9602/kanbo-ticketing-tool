@@ -84,10 +84,21 @@ CREATE TABLE IF NOT EXISTS audit_log (
   detail      TEXT
 );
 
+-- Active login sessions (one row per device/login). A token carries its session
+-- id (sid); deleting the row revokes just that session (replay-safe logout).
+CREATE TABLE IF NOT EXISTS user_sessions (
+  id         TEXT PRIMARY KEY,
+  user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  plane      TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  last_seen  TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_issues_project ON issues(project_id);
 CREATE INDEX IF NOT EXISTS idx_comments_issue ON comments(issue_id);
 CREATE INDEX IF NOT EXISTS idx_members_user   ON project_members(user_id);
 CREATE INDEX IF NOT EXISTS idx_audit_created  ON audit_log(created_at);
+CREATE INDEX IF NOT EXISTS idx_sessions_user  ON user_sessions(user_id);
 `);
 
 // --- Lightweight migrations for databases created before these columns existed ---

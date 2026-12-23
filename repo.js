@@ -108,6 +108,26 @@ function countActiveSuperadmins() {
   return db.prepare(`SELECT COUNT(*) AS n FROM users WHERE role = 'superadmin' AND status = 'active'`).get().n;
 }
 
+// --- Sessions (per-device login tracking) ---
+function createSession(userId, plane) {
+  const id = uid(); const ts = now();
+  db.prepare(`INSERT INTO user_sessions (id, user_id, plane, created_at, last_seen) VALUES (?,?,?,?,?)`).run(id, userId, plane, ts, ts);
+  return id;
+}
+function sessionValid(sid, userId) {
+  if (!sid) return false;
+  return !!db.prepare(`SELECT 1 FROM user_sessions WHERE id = ? AND user_id = ?`).get(sid, userId);
+}
+function touchSession(sid) {
+  if (sid) db.prepare(`UPDATE user_sessions SET last_seen = ? WHERE id = ?`).run(now(), sid);
+}
+function deleteSession(sid) {
+  if (sid) db.prepare(`DELETE FROM user_sessions WHERE id = ?`).run(sid);
+}
+function deleteAllSessions(userId) {
+  db.prepare(`DELETE FROM user_sessions WHERE user_id = ?`).run(userId);
+}
+
 // --- Projects & membership ---
 const _insProject = db.prepare(
   `INSERT INTO projects (id, key, name, description, owner_id, seq, created_at) VALUES (?, ?, ?, ?, ?, 0, ?)`
@@ -295,6 +315,7 @@ module.exports = {
   createUser, getUserByEmail, getUserById, publicUser, isLocked,
   recordLoginSuccess, recordLoginFailure,
   listUsers, setUserRole, setUserStatus, setUserPassword, countActiveSuperadmins, bumpSessionEpoch, deleteUser,
+  createSession, sessionValid, touchSession, deleteSession, deleteAllSessions,
   createProject, listProjectsForUser, getProject, isMember, listMembers, addMember,
   listAllProjects, deleteProject,
   createIssue, listIssues, getIssue, updateIssue, deleteIssue, listIssuesForUser,

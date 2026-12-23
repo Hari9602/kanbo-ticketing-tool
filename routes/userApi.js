@@ -41,13 +41,19 @@ module.exports = function userApi({ repo, auth, security }) {
     }
     repo.recordLoginSuccess(user.id);
     audit(req, { actorId: user.id, actorEmail: user.email, action: 'user.login' });
-    auth.setAuthCookie(res, 'user', auth.signToken(user, 'user'));
+    const sid = repo.createSession(user.id, 'user');
+    auth.setAuthCookie(res, 'user', auth.signToken(user, 'user', sid));
     res.json({ user: repo.publicUser(user) });
   });
 
   r.post('/auth/logout', (req, res) => {
-    const uid = auth.currentUserId(req, 'user');
-    if (uid) repo.bumpSessionEpoch(uid); // revoke this session server-side
+    const sess = auth.currentSession(req, 'user');
+    if (sess) repo.deleteSession(sess.sid); // end just this device's session
+    auth.clearAuthCookie(res, 'user');
+    res.status(204).end();
+  });
+  r.post('/auth/logout-all', requireUser, (req, res) => {
+    repo.deleteAllSessions(req.user.id); // end every session for this user
     auth.clearAuthCookie(res, 'user');
     res.status(204).end();
   });

@@ -41,13 +41,19 @@ module.exports = function adminApi({ repo, auth, security }) {
     }
     repo.recordLoginSuccess(user.id);
     audit(req, { actorId: user.id, actorEmail: user.email, action: 'admin.login' });
-    auth.setAuthCookie(res, 'admin', auth.signToken(user, 'admin'));
+    const sid = repo.createSession(user.id, 'admin');
+    auth.setAuthCookie(res, 'admin', auth.signToken(user, 'admin', sid));
     res.json({ user: repo.publicUser(user) });
   });
 
   r.post('/auth/logout', (req, res) => {
-    const uid = auth.currentUserId(req, 'admin');
-    if (uid) repo.bumpSessionEpoch(uid); // revoke this session server-side
+    const sess = auth.currentSession(req, 'admin');
+    if (sess) repo.deleteSession(sess.sid); // end just this device's session
+    auth.clearAuthCookie(res, 'admin');
+    res.status(204).end();
+  });
+  r.post('/auth/logout-all', requireAdmin, (req, res) => {
+    repo.deleteAllSessions(req.user.id); // end every session for this user
     auth.clearAuthCookie(res, 'admin');
     res.status(204).end();
   });
@@ -119,6 +125,7 @@ module.exports = function adminApi({ repo, auth, security }) {
     const pwErr = auth.validatePassword(password);
     if (pwErr) return res.status(400).json({ error: pwErr });
     repo.setUserPassword(target.id, auth.hashPassword(password));
+    repo.deleteAllSessions(target.id); // force the user to re-login everywhere
     audit(req, { actorId: req.user.id, actorEmail: req.user.email, action: 'admin.user.password_reset', targetType: 'user', targetId: target.id });
     res.json({ ok: true });
   });

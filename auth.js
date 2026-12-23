@@ -47,10 +47,10 @@ function verifyPassword(pw, hash) {
 }
 
 // --- Tokens / cookies ---
-function signToken(user, plane) {
+function signToken(user, plane, sid) {
   const cfg = PLANES[plane];
   return jwt.sign(
-    { sub: user.id, email: user.email, name: user.name, role: user.role, se: user.session_epoch || 0 },
+    { sub: user.id, email: user.email, name: user.name, role: user.role, se: user.session_epoch || 0, sid: sid || null },
     SECRETS[plane],
     { expiresIn: Math.floor(cfg.idleMs / 1000), audience: cfg.aud, issuer: 'kanbo' }
   );
@@ -83,6 +83,12 @@ function currentUserId(req, plane) {
   return payload ? payload.sub : null;
 }
 
+// Best-effort: { userId, sid } from a plane cookie, or null. Used by logout.
+function currentSession(req, plane) {
+  const payload = verify(req, plane);
+  return payload ? { userId: payload.sub, sid: payload.sid } : null;
+}
+
 // Middleware factory. `repo` is injected to re-check the live user on each request
 // (status/role changes take effect immediately — no stale token trust).
 // `roles`: optional allow-list of roles permitted on this plane/route.
@@ -95,10 +101,13 @@ function requireAuth(plane, repo, { roles = null } = {}) {
     // Server-side revocation: a logout/idle-out bumps session_epoch, invalidating
     // every token issued before it — so a captured/old cookie stops working.
     if ((payload.se || 0) !== (user.session_epoch || 0)) return res.status(401).json({ error: 'Session is no longer valid.' });
+    // Per-device session: the sid must still exist (logout/sign-out-all deletes it).
+    if (!repo.sessionValid(payload.sid, user.id)) return res.status(401).json({ error: 'Session is no longer valid.' });
     if (roles && !roles.includes(user.role)) return res.status(403).json({ error: 'Forbidden.' });
     req.user = { id: user.id, email: user.email, name: user.name, role: user.role };
-    // Sliding idle window: renew the session cookie on each authenticated request.
-    setAuthCookie(res, plane, signToken(user, plane));
+    repo.touchSession(payload.sid);
+    // Sliding idle window: renew the session cookie (same session id) on each request.
+    setAuthCookie(res, plane, signToken(user, plane, payload.sid));
     next();
   };
 }
@@ -113,4 +122,5 @@ module.exports = {
   clearAuthCookie,
   requireAuth,
   currentUserId,
+  currentSession,
 };

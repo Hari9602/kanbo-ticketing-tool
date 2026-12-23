@@ -60,6 +60,7 @@ function renderUserBox() {
       el('div', { class: 'u-name', text: state.user.name }),
       el('div', { class: 'u-email', text: state.user.email }),
     ]),
+    el('button', { class: 'u-logout', title: 'Sign out of all devices', text: '⎋', onClick: logoutAll }),
     el('button', { class: 'u-logout', title: 'Sign out', text: '⏻', onClick: logout }),
   );
 }
@@ -177,6 +178,16 @@ async function logout(msg) {
   wsView = null;
   showAuth();
   if (typeof msg === 'string' && msg) toast(msg, 'error');
+}
+
+async function logoutAll() {
+  stopIdle();
+  try { await api('/auth/logout-all', { method: 'POST' }); } catch { /* ignore */ }
+  state.currentProjectId = null;
+  state.projects = [];
+  wsView = null;
+  showAuth();
+  toast('Signed out of all devices.', 'success');
 }
 
 // --- Idle session timeout: warn, then auto sign-out after 15 min of no activity ---
