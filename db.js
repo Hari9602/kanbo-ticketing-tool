@@ -83,38 +83,10 @@ CREATE TABLE IF NOT EXISTS audit_log (
   detail      TEXT
 );
 
--- VAPT findings (vulnerability assessment & penetration testing tracker).
-CREATE TABLE IF NOT EXISTS vapt_findings (
-  id          TEXT PRIMARY KEY,
-  project_id  TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
-  title       TEXT NOT NULL,
-  description TEXT NOT NULL DEFAULT '',
-  severity    TEXT NOT NULL DEFAULT 'medium',   -- critical|high|medium|low|info
-  status      TEXT NOT NULL DEFAULT 'to_do',    -- to_do|in_progress|done
-  reporter_id TEXT REFERENCES users(id),
-  created_at  TEXT NOT NULL,
-  updated_at  TEXT NOT NULL
-);
-
--- Compliance controls tracker.
-CREATE TABLE IF NOT EXISTS compliance_items (
-  id          TEXT PRIMARY KEY,
-  project_id  TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
-  framework   TEXT NOT NULL DEFAULT 'General',  -- e.g. ISO 27001, SOC 2, PCI DSS
-  control     TEXT NOT NULL DEFAULT '',
-  title       TEXT NOT NULL,
-  status      TEXT NOT NULL DEFAULT 'to_do',    -- to_do|in_progress|done
-  reporter_id TEXT REFERENCES users(id),
-  created_at  TEXT NOT NULL,
-  updated_at  TEXT NOT NULL
-);
-
 CREATE INDEX IF NOT EXISTS idx_issues_project ON issues(project_id);
 CREATE INDEX IF NOT EXISTS idx_comments_issue ON comments(issue_id);
 CREATE INDEX IF NOT EXISTS idx_members_user   ON project_members(user_id);
 CREATE INDEX IF NOT EXISTS idx_audit_created  ON audit_log(created_at);
-CREATE INDEX IF NOT EXISTS idx_vapt_project   ON vapt_findings(project_id);
-CREATE INDEX IF NOT EXISTS idx_comp_project    ON compliance_items(project_id);
 `);
 
 // --- Lightweight migrations for databases created before these columns existed ---

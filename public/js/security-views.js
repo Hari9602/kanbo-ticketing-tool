@@ -25,7 +25,10 @@ const VIEWS = {
   'vapt-track': { cat: 'vapt', kind: 'tracker', label: 'VAPT', title: 'VAPT Tracker' },
   'comp-dash': { cat: 'compliance', kind: 'dashboard', label: 'Compliance', title: 'Compliance Dashboard' },
   'comp-track': { cat: 'compliance', kind: 'tracker', label: 'Compliance', title: 'Compliance Tracker' },
+  'gen-dash': { cat: 'general', kind: 'dashboard', label: 'General', title: 'General Dashboard' },
+  'gen-track': { cat: 'general', kind: 'tracker', label: 'General', title: 'General Tracker' },
 };
+const TRACK_VIEW = { vapt: 'vapt-track', compliance: 'comp-track', general: 'gen-track' };
 
 export async function render(viewId) {
   const cfg = VIEWS[viewId];
@@ -193,7 +196,7 @@ function renderTracker(cfg, items, projects, view) {
 function statusSelect(it, cfg) {
   const sel = el('select', { class: 'mini-sel' }, BOARD_STATUS.map((s) => el('option', { value: s.id, text: s.label, ...(s.id === it.status ? { selected: 'selected' } : {}) })));
   sel.addEventListener('change', async () => {
-    try { await api(`/issues/${it.id}`, { method: 'PATCH', body: { status: sel.value } }); toast('Status updated', 'success'); render(cfg.cat === 'vapt' ? 'vapt-track' : 'comp-track'); }
+    try { await api(`/issues/${it.id}`, { method: 'PATCH', body: { status: sel.value } }); toast('Status updated', 'success'); render(TRACK_VIEW[cfg.cat]); }
     catch (err) { toast(err.message, 'error'); }
   });
   return sel;
@@ -226,7 +229,7 @@ function addModal(cfg, projects) {
       { label: 'Cancel', variant: 'btn-ghost', onClick: (c) => c() },
       { label: 'Add', variant: 'btn-primary', onClick: async (c) => {
         if (!title.value.trim()) { title.focus(); return; }
-        try { await api(`/projects/${projSel.value}/issues`, { method: 'POST', body: { title: title.value, status: statusSel.value, category: cfg.cat } }); c(); toast('Added', 'success'); render(cfg.cat === 'vapt' ? 'vapt-track' : 'comp-track'); }
+        try { await api(`/projects/${projSel.value}/issues`, { method: 'POST', body: { title: title.value, status: statusSel.value, category: cfg.cat } }); c(); toast('Added', 'success'); render(TRACK_VIEW[cfg.cat]); }
         catch (err) { toast(err.message, 'error'); }
       } },
     ],

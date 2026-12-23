@@ -48,11 +48,12 @@ same port.
 - Admin console: create users, manage roles & status, reset passwords (superadmin
   only), oversee all projects, view the security audit log
 - **Every board issue carries a mandatory category** — VAPT, Compliance, or General.
-- **VAPT & Compliance dashboards** roll up the matching issues across *all* your
-  projects: a status pie (Pending / In Progress / Done), completion coverage, and
-  a **per-project breakdown** (which project has how many pending / WIP / done).
-- **VAPT & Compliance trackers** list those issues across projects with inline
-  status changes and **CSV / Excel export**.
+- **VAPT, Compliance, and General dashboards** roll up the matching issues across
+  *all* your projects: a status pie (Pending / In Progress / Done), completion
+  coverage, and a **per-project breakdown** (which project has how many pending /
+  WIP / done).
+- **VAPT, Compliance, and General trackers** list those issues across projects with
+  inline status changes and **CSV / Excel export**.
 - Account lockout, rate limiting, and a full audit trail
 
 ## Security controls

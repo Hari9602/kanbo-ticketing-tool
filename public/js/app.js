@@ -13,6 +13,8 @@ const WORKSPACE_VIEWS = [
   { id: 'vapt-track', label: 'VAPT Tracker', icon: '▤' },
   { id: 'comp-dash', label: 'Compliance Dashboard', icon: '◈' },
   { id: 'comp-track', label: 'Compliance Tracker', icon: '▤' },
+  { id: 'gen-dash', label: 'General Dashboard', icon: '◈' },
+  { id: 'gen-track', label: 'General Tracker', icon: '▤' },
 ];
 let wsView = null;
 
