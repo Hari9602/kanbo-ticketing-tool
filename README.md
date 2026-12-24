@@ -15,8 +15,8 @@ Kanbo starts **two isolated apps**:
 
 | Plane | Default port | Who | Static root |
 |-------|--------------|-----|-------------|
-| **User app** | `:4000` | Everyone — projects, boards, issues | `public/` |
-| **Admin console** | `:4100` | Superadmins only — users, roles, oversight, audit log | `admin/` |
+| **User app** | `:4500` | Everyone — projects, boards, issues | `public/` |
+| **Admin console** | `:4600` | Superadmins only — users, roles, oversight, audit log | `admin/` |
 
 They share only the database. Everything else is separate: **separate session
 cookies, separate JWT signing secrets, separate audiences, separate CSRF cookies,
@@ -99,22 +99,22 @@ npm run seed      # optional: superadmin + demo users + sample project
 npm start
 ```
 
-- User app:        http://localhost:4000
-- Admin console:   http://localhost:4100
+- User app:        http://localhost:4500
+- Admin console:   http://localhost:4600
 
 Seed logins:
 
 ```
-  Superadmin console (:4100)   admin@kanbo.local  /  adminpass123
-  User app (:4000)             demo@kanbo.local   /  demopass123
+  Superadmin console (:4600)   admin@kanbo.local  /  adminpass123
+  User app (:4500)             demo@kanbo.local   /  demopass123
 ```
 
 ## Configuration (environment variables)
 
 | Var | Default | Purpose |
 |-----|---------|---------|
-| `PORT` | `4000` | User app port |
-| `ADMIN_PORT` | `4100` | Admin console port (must differ from `PORT`) |
+| `PORT` | `4500` | User app port |
+| `ADMIN_PORT` | `4600` | Admin console port (must differ from `PORT`) |
 | `KANBO_USER_SECRET` / `KANBO_ADMIN_SECRET` | auto-generated to `data/*.secret` | JWT signing secrets (set these in production) |
 | `KANBO_SECURE` | `0` | Set `1` behind HTTPS to add `Secure` cookies + HSTS |
 | `KANBO_TRUST_PROXY` | `0` | Set `1` only behind a trusted reverse proxy (uses `X-Forwarded-For`) |
@@ -126,12 +126,12 @@ Back up by copying `data/`. Delete `data/kanbo.db` and re-seed to start fresh.
 
 ## API (summary)
 
-**User plane (`:4000`)** — `POST /api/auth/register|login|logout`, `GET /api/auth/me`,
+**User plane (`:4500`)** — `POST /api/auth/register|login|logout`, `GET /api/auth/me`,
 `GET/POST /api/projects`, `GET /api/projects/:id/{members,issues}`,
 `POST /api/projects/:id/{members,issues}`, `GET/PATCH/DELETE /api/issues/:id`,
 `GET/POST /api/issues/:id/comments`.
 
-**Admin plane (`:4100`, superadmin)** — `POST /api/auth/login|logout`, `GET /api/auth/me`,
+**Admin plane (`:4600`, superadmin)** — `POST /api/auth/login|logout`, `GET /api/auth/me`,
 `GET /api/users`, `PATCH /api/users/:id/{role,status}`,
 `GET /api/projects`, `DELETE /api/projects/:id`, `GET /api/audit`.
 

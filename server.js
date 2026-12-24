@@ -15,8 +15,10 @@ const deps = { repo, auth, security };
 const userApp = createApp({ staticDir: 'public', csrfCookie: 'csrf_u', apiRouter: userApi(deps) });
 const adminApp = createApp({ staticDir: 'admin', csrfCookie: 'csrf_a', apiRouter: adminApi(deps) });
 
-const USER_PORT = Number(process.env.PORT) || 4000;
-const ADMIN_PORT = Number(process.env.ADMIN_PORT) || 4100;
+// Defaults 4500/4600: ports < 4464 and the 8306+ block are often reserved by
+// Windows/Hyper-V (WinNAT), which causes EACCES. Override with PORT / ADMIN_PORT.
+const USER_PORT = Number(process.env.PORT) || 4500;
+const ADMIN_PORT = Number(process.env.ADMIN_PORT) || 4600;
 
 if (USER_PORT === ADMIN_PORT) {
   // eslint-disable-next-line no-console
@@ -36,5 +38,20 @@ function sweepSessions() {
 sweepSessions();
 setInterval(sweepSessions, 5 * 60 * 1000).unref();
 
-userApp.listen(USER_PORT, () => console.log(`Kanbo user app   -> http://localhost:${USER_PORT}`));
-adminApp.listen(ADMIN_PORT, () => console.log(`Kanbo admin app  -> http://localhost:${ADMIN_PORT}`));
+function listen(app, port, label) {
+  const srv = app.listen(port, () => console.log(`Kanbo ${label} -> http://localhost:${port}`));
+  srv.on('error', (err) => {
+    if (err.code === 'EACCES') {
+      console.error(`\nCannot bind port ${port}: it is reserved by Windows (Hyper-V/WinNAT).`);
+      console.error(`Run it on free ports, e.g.:  $env:PORT=5500; $env:ADMIN_PORT=5600; npm start`);
+      console.error(`(See reserved ranges with: netsh int ipv4 show excludedportrange protocol=tcp)`);
+    } else if (err.code === 'EADDRINUSE') {
+      console.error(`\nCannot bind port ${port}: already in use. Stop the other process or set PORT/ADMIN_PORT.`);
+    } else {
+      console.error(err);
+    }
+    process.exit(1);
+  });
+}
+listen(userApp, USER_PORT, 'user app ');
+listen(adminApp, ADMIN_PORT, 'admin app');
